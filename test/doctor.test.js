@@ -6,7 +6,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { runDoctor as rawRunDoctor } from "../src/doctor.js";
+import { createServer } from "node:http";
+import { runDoctor as rawRunDoctor, readLatestAgyVersion } from "../src/doctor.js";
 import { AcpClient } from "../src/acp-client.js";
 import { isChildAlive } from "../src/proc.js";
 import { doctorOutputShape, doctorAgentShape, doctorSessionShape, doctorModelsShape } from "./output-shapes.js";
@@ -23,8 +24,9 @@ const strictOutput = z.object({
   session: z.object(doctorSessionShape).strict().optional(),
   models: z.object(doctorModelsShape).strict().optional(),
 }).strict();
+// Offline unless a test names its own release manifest.
 const runDoctor = async (opts) => {
-  const out = await rawRunDoctor(opts);
+  const out = await rawRunDoctor({ readLatest: async () => null, ...opts });
   strictOutput.parse(out);
   return out;
 };
@@ -440,6 +442,7 @@ test("runDoctor deep stops the agent at once when the host aborts", async () => 
   const started = Date.now();
   setTimeout(() => controller.abort(), 200);
   const out = await rawRunDoctor({
+    readLatest: async () => null,
     deep: true, signal: controller.signal, handshakeTimeoutMs: 10000,
     spawnSpec: { command: process.execPath, args: ["--version"], options: { shell: false } },
     clientFactory: (opts) => (client = new AcpClient({
@@ -461,6 +464,7 @@ test("runDoctor stops a hung version probe on abort and starts no handshake afte
   const started = Date.now();
   setTimeout(() => controller.abort(), 200);
   const out = await rawRunDoctor({
+    readLatest: async () => null,
     deep: true, signal: controller.signal, versionTimeoutMs: 10000,
     spawnSpec: { command: fileURLToPath(new URL("./fixtures/version-hang-stub.js", import.meta.url)), args: [], options: { shell: false } },
     clientFactory: () => { factoryCalls++; throw new Error("no handshake expected"); },
@@ -476,6 +480,7 @@ test("an already-aborted doctor spawns no probe and does not report a missing la
   const controller = new AbortController();
   controller.abort();
   const out = await rawRunDoctor({
+    readLatest: async () => null,
     signal: controller.signal,
     spawnSpec: { command: join(tmpdir(), "no-such-dir-xyz", "agent-xyz"), args: [], options: { shell: false } },
   });
@@ -489,10 +494,79 @@ test("runDoctor probes through cmd.exe with a launcher path and a prefix argumen
   try {
     const launcher = join(dir, "launch me.cmd");
     writeFileSync(launcher, `@echo off\r\n"${process.execPath}" "${argvPath}" %*\r\n`);
-    const out = await rawRunDoctor({ spawnSpec: { command: launcher, args: ["two words", "acp"], options: { shell: true } } });
+    const out = await rawRunDoctor({ readLatest: async () => null, spawnSpec: { command: launcher, args: ["two words", "acp"], options: { shell: true } } });
     assert.equal(out.agent.error, undefined);
     assert.equal(out.agent.version, '["two words","--version"]');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+const VERSION_SAYS = fileURLToPath(new URL("./fixtures/version-says.mjs", import.meta.url));
+const versionSpec = (version) => ({ command: process.execPath, args: [VERSION_SAYS, version, "acp"], options: { shell: false } });
+
+/** A local release server answering `/manifests/linux_amd64.json` with `handler`, and 404 elsewhere; resolves to its manifests URL. */
+async function releaseServer(t, handler) {
+  const server = createServer((req, res) => {
+    if (req.url === "/manifests/linux_amd64.json") return handler(req, res);
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return `http://127.0.0.1:${server.address().port}/manifests`;
+}
+
+function answer(status, body) {
+  return (_req, res) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(body);
+  };
+}
+
+test("runDoctor names the newest agy release and warns only when it is newer than the installed one", async (t) => {
+  const url = await releaseServer(t, answer(200, JSON.stringify({ version: "1.5.30", url: "https://example.invalid/cli.tar.gz" })));
+  const readLatest = (opts) => readLatestAgyVersion({ ...opts, url, platform: "linux", arch: "x64" });
+
+  const behind = await runDoctor({ spawnSpec: versionSpec("1.5.29"), readLatest });
+  assert.equal(behind.agent.latestVersion, "1.5.30");
+  assert.deepEqual(behind.warnings, ["agy 1.5.30 is available. Run `agy update`."]);
+  for (const version of ["1.5.30", "1.6.0"]) {
+    const out = await runDoctor({ spawnSpec: versionSpec(version), readLatest });
+    assert.equal(out.agent.latestVersion, "1.5.30");
+    assert.deepEqual(out.warnings, [], version);
+  }
+});
+
+test("a release manifest that fails, stalls, names no version or has no build for the platform reads as unknown", async (t) => {
+  const handlers = [
+    answer(500, JSON.stringify({ version: "9.9.9" })),
+    answer(200, "<html>"),
+    answer(200, JSON.stringify({ version: "latest" })),
+    // never answers
+    () => {},
+  ];
+  for (const handler of handlers) {
+    const url = await releaseServer(t, handler);
+    assert.equal(await readLatestAgyVersion({ url, platform: "linux", arch: "x64", timeoutMs: 300 }), null);
+  }
+  const url = await releaseServer(t, answer(200, JSON.stringify({ version: "1.5.30" })));
+  assert.equal(await readLatestAgyVersion({ url, platform: "aix", arch: "x64" }), null);
+  assert.equal(await readLatestAgyVersion({ url, platform: "linux", arch: "ia32" }), null);
+
+  const out = await runDoctor({ spawnSpec: versionSpec("1.5.29") });
+  assert.equal("latestVersion" in out.agent, false);
+  assert.deepEqual(out.warnings, []);
+});
+
+test("a host abort ends the release manifest read", async (t) => {
+  const url = await releaseServer(t, () => {});
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 100);
+  const started = Date.now();
+  assert.equal(await readLatestAgyVersion({ url, platform: "linux", arch: "x64", timeoutMs: 10_000, signal: controller.signal }), null);
+  assert.ok(Date.now() - started < 3000, `read took ${Date.now() - started} ms after the abort`);
 });

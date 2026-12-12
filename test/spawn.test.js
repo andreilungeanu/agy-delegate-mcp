@@ -148,7 +148,7 @@ test("doctor reads a .ps1 launcher's version, and resolves a bare .ps1 name on P
     const argv = spawnArgv(spec.command, spec.args, spec.options);
     assert.match(argv.command, /powershell\.exe$/i);
     assert.equal(argv.args[argv.args.indexOf("-File") + 1], path.join(dir, "agent.ps1"), "the bare name resolves to the script on PATH");
-    const out = await runDoctor({ spawnSpec: spec });
+    const out = await runDoctor({ spawnSpec: spec, readLatest: async () => null });
     assert.equal(out.agent.found, true);
     assert.equal(out.agent.version, "ps1-agent 1.0");
   } finally {
@@ -168,7 +168,7 @@ test("doctor reads a .ps1 launcher's version from a spec whose args name no acp 
     const spec = withAgentEnv({ ACP_AGENT_COMMAND: script, ACP_AGENT_ARGS: "--stdio" }, () => resolveAcpSpawn());
     assert.equal(spec.command, script, "the spec stays as configured; the rewrite happens at the spawn");
     assert.match(spawnArgv(script, ["--version"], spec.options).command, /powershell\.exe$/i, "the probe must not go to cmd.exe");
-    const out = await runDoctor({ spawnSpec: spec });
+    const out = await runDoctor({ spawnSpec: spec, readLatest: async () => null });
     assert.equal(out.agent.error, undefined);
     assert.equal(out.agent.version, "ps1-agent 1.0");
   } finally {
@@ -246,7 +246,7 @@ test("the installed agy resolves to agy.exe and doctor reads its version directl
   const launch = spawnArgv("agy", [...DEFAULT_AGENT_ARGS], { shell: true });
   assert.match(launch.command, /\\agy\.exe$/i);
   assert.equal(launch.options.shell, false);
-  const out = await withAgentEnv({ ACP_AGENT_COMMAND: undefined, ACP_AGENT_ARGS: undefined }, () => runDoctor());
+  const out = await withAgentEnv({ ACP_AGENT_COMMAND: undefined, ACP_AGENT_ARGS: undefined }, () => runDoctor({ readLatest: async () => null }));
   assert.equal(out.agent.found, true);
   assert.match(out.agent.version ?? "", /^\d+\.\d+/);
 });
@@ -274,7 +274,7 @@ test("an .exe launcher receives every argument intact", { skip: process.platform
 test("doctor reads an .exe launcher's version without cmd.exe", { skip: process.platform !== "win32" && "Windows launcher" }, async () => {
   const { runDoctor } = await import("../src/doctor.js");
   assert.equal(spawnArgv(process.execPath, ["--version"], { shell: true })?.options.shell, false);
-  const out = await runDoctor({ spawnSpec: { command: process.execPath, args: [], options: { shell: true } } });
+  const out = await runDoctor({ spawnSpec: { command: process.execPath, args: [], options: { shell: true } }, readLatest: async () => null });
   assert.equal(out.agent.version, process.version);
 });
 

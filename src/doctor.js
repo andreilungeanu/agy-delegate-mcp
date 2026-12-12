@@ -9,6 +9,12 @@ import { DEFAULT_MODEL } from "./delegate.js";
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const VERSION_PROBE_TIMEOUT_MS = 10_000;
+const RELEASE_PROBE_TIMEOUT_MS = 8000;
+
+/** `agy update` reads `<this>/manifests/<GOOS>_<GOARCH>.json`; the URL is the one the agy binary carries. */
+const RELEASE_MANIFESTS_URL = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
+const GOOS = { win32: "windows", darwin: "darwin", linux: "linux" };
+const GOARCH = { x64: "amd64", arm64: "arm64" };
 
 /** Reported when set: each changes how the agent is launched or how long a run may take. */
 const ENV_KNOBS = ["ACP_AGENT_COMMAND", "ACP_AGENT_ARGS", "AGY_DELEGATE_TRANSCRIPT", "AGY_DELEGATE_HANDSHAKE_MS", "AGY_DELEGATE_HARD_CAP_MS", "AGY_DELEGATE_BACKGROUND_WAIT_MS"];
@@ -155,6 +161,41 @@ async function runDeepHandshake({ spawnSpec, clientFactory, workspace, timeoutMs
 }
 
 /**
+ * The newest agy release for this platform, as x.y.z, or null when its manifest cannot be read.
+ * @param {{ url?: string, platform?: string, arch?: string, timeoutMs?: number, signal?: AbortSignal }} [opts]
+ * @returns {Promise<string | null>}
+ */
+export async function readLatestAgyVersion({
+  url = RELEASE_MANIFESTS_URL,
+  platform = process.platform,
+  arch = process.arch,
+  timeoutMs = RELEASE_PROBE_TIMEOUT_MS,
+  signal,
+} = {}) {
+  const goos = GOOS[/** @type {keyof typeof GOOS} */ (platform)];
+  const goarch = GOARCH[/** @type {keyof typeof GOARCH} */ (arch)];
+  if (!goos || !goarch) return null;
+  const deadline = AbortSignal.timeout(timeoutMs);
+  try {
+    const res = await fetch(`${url}/${goos}_${goarch}.json`, { signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
+    if (!res.ok) return null;
+    const body = /** @type {any} */ (await res.json());
+    return typeof body?.version === "string" && /^\d+\.\d+\.\d+$/.test(body.version) ? body.version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when `latest` is a later x.y.z than the version `installed` starts with. */
+function isLater(latest, installed) {
+  const a = latest.split(".").map(Number);
+  const b = /^(\d+)\.(\d+)\.(\d+)/.exec(installed)?.slice(1).map(Number);
+  if (!b) return false;
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
+}
+
+/**
  * @param {{
  *   getClientInfo?: () => { capabilities?: any, version?: any, protocolVersion?: string },
  *   deep?: boolean,
@@ -164,6 +205,7 @@ async function runDeepHandshake({ spawnSpec, clientFactory, workspace, timeoutMs
  *   handshakeTimeoutMs?: number,
  *   versionTimeoutMs?: number,
  *   readVersion?: () => string,
+ *   readLatest?: typeof readLatestAgyVersion,
  *   env?: NodeJS.ProcessEnv,
  *   signal?: AbortSignal,
  * }} [opts]
@@ -177,15 +219,20 @@ export async function runDoctor({
   handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS,
   versionTimeoutMs = VERSION_PROBE_TIMEOUT_MS,
   readVersion = readPackageVersion,
+  readLatest = readLatestAgyVersion,
   env = process.env,
   signal,
 } = {}) {
   const { version, protocolVersion } = getClientInfo();
   /** @type {string[]} */
   const warnings = [];
+  // Never rejects, so it can wait unawaited while the version probe runs.
+  const latestRead = readLatest({ signal });
   const probe = await probeAgentVersion(spawnSpec, versionTimeoutMs, { signal });
   if (!probe.found) warnings.push("agy not found. Install Antigravity and sign in by running `agy` once.");
   else if (!probe.version) warnings.push(`agy did not answer --version: ${probe.error}`);
+  const latestVersion = probe.version ? await latestRead : null;
+  if (latestVersion && isLater(latestVersion, probe.version)) warnings.push(`agy ${latestVersion} is available. Run \`agy update\`.`);
 
   /** @type {Record<string, any>} */
   const out = {
@@ -201,6 +248,7 @@ export async function runDoctor({
       command: formatCommand(spawnSpec),
       version: probe.version,
       ...(probe.error ? { error: probe.error } : {}),
+      ...(latestVersion ? { latestVersion } : {}),
     },
     // agy has no status command; deep reads the login from the session it opens.
     auth: { status: "unknown" },
