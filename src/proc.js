@@ -1,5 +1,6 @@
 import process from "node:process";
 import { execFile, spawn } from "node:child_process";
+import path from "node:path";
 import { spawnArgv, spawnCommandLine } from "./spawn.js";
 import { makeError } from "./errors.js";
 
@@ -13,6 +14,9 @@ export const DETACHED = process.platform !== "win32";
 
 // How long taskkill may run, and then how long a stop waits for the exit.
 export const KILL_WAIT_MS = 5000;
+
+// By full path: Windows looks a bare name up in the server's own directory before PATH.
+const TASKKILL = path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
 
 // Every process below pid, from one ps snapshot. Empty when ps fails: the group kill still runs.
 function descendantPids(pid) {
@@ -48,7 +52,7 @@ export async function treeKill(pid, { childAlive = true } = {}) {
     // An exited leader has no tree left for taskkill to walk, and its pid may be reused.
     if (!childAlive) return true;
     return /** @type {Promise<boolean>} */ (new Promise((resolve) => {
-      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: KILL_WAIT_MS, killSignal: "SIGKILL" }, (err) => resolve(!err || err.code === 128));
+      execFile(TASKKILL, ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: KILL_WAIT_MS, killSignal: "SIGKILL" }, (err) => resolve(!err || err.code === 128));
     }));
   }
   // Commands in a session of their own are outside the group: walked while the child is alive to

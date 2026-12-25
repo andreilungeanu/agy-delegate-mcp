@@ -110,7 +110,8 @@ not fail the call.
   <age> ago, running: <tool>` heartbeat is emitted. After the hard cap, stopping the agent takes
   up to 10 s more.
 - **Teardown**: `session/close` for each session when `sessionCapabilities.close` is advertised,
-  then stdin EOF; agy exits by itself within the 2 s grace, then the tree is killed. A stall,
+  then stdin EOF; agy exits by itself within the 2 s grace, then the tree is killed (on Windows by
+  `System32`'s `taskkill`). A stall,
   abort, agent exit, force cancel or shutdown skips the grace.
 - `session/prompt` takes a content-block array: the text block, then `resource_link` blocks for
   text `contextFiles` and inline `image` blocks for images, gated on

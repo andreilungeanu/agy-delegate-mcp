@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
 import { spawn } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { KILL_WAIT_MS, createChildRegistry, isChildAlive, spawnChild, stopChild, treeKill } from "../src/proc.js";
 
 const posixOnly = { skip: process.platform === "win32" ? "POSIX process groups" : false };
@@ -117,7 +120,7 @@ function swapTaskkill(script) {
   const real = cp.execFile;
   const utilities = [];
   cp.execFile = (file, args, opts, cb) => {
-    if (file !== "taskkill") return real(file, args, opts, cb);
+    if (path.basename(file, ".exe") !== "taskkill") return real(file, args, opts, cb);
     const utility = real(process.execPath, ["-e", script], opts, cb);
     utilities.push(utility);
     return utility;
@@ -170,6 +173,27 @@ test("a taskkill that stalls is stopped at its bound, and the launcher killed by
   } finally {
     swap.restore();
     try { child.kill("SIGKILL"); } catch {}
+  }
+});
+
+// The planted program is node, which exits 1 on taskkill's arguments and kills nothing.
+test("treeKill runs Windows' taskkill, not one in the server's own directory", win32Only, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "adm-taskkill-"));
+  copyFileSync(process.execPath, path.join(dir, "taskkill.exe"));
+  const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+  await new Promise((r) => child.once("spawn", r));
+  const cwd = process.cwd();
+  // Set on some machines, it turns off the lookup this test is about.
+  const flag = process.env.NoDefaultCurrentDirectoryInExePath;
+  delete process.env.NoDefaultCurrentDirectoryInExePath;
+  process.chdir(dir);
+  try {
+    assert.equal(await treeKill(child.pid), true);
+  } finally {
+    process.chdir(cwd);
+    if (flag !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = flag;
+    child.kill("SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
