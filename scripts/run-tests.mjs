@@ -3,7 +3,9 @@
 // directory, and neither cmd.exe nor PowerShell expands `test/*.test.js` for npm.
 // Extra node flags (e.g. --experimental-test-coverage) pass straight through, and test
 // files named after them (`npm test -- test/proc.test.js`) run in place of the full list.
-import { readdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
@@ -22,5 +24,9 @@ if (!named && files.length === 0) {
   process.exit(1);
 }
 
-const { status, signal } = spawnSync(process.execPath, ["--test", ...args, ...files], { stdio: "inherit" });
+// An empty home, so the tests' session records stay out of the developer's.
+const home = mkdtempSync(path.join(tmpdir(), "adm-test-home-"));
+const env = { ...process.env, HOME: home, USERPROFILE: home };
+const { status, signal } = spawnSync(process.execPath, ["--test", ...args, ...files], { stdio: "inherit", env });
+rmSync(home, { recursive: true, force: true });
 process.exit(signal ? 1 : status ?? 1);

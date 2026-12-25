@@ -12,15 +12,11 @@ import { makeTurnState } from "./turn-state.js";
 import { makeError } from "./errors.js";
 import { effortSettings, optionsFrom, resolveEffort, allowedValues } from "./model-options.js";
 import { transcriptFrames } from "./jsonrpc.js";
+import { recallSettings, recordSettings } from "./session-settings.js";
 
 // The model a session runs when the caller sets none and the session has no model on record.
 export const DEFAULT_MODEL = "gemini-helium";
 export const DEFAULT_HANDSHAKE_MS = 60000;
-
-// Model and effort last set on each session by this process. agy reopens a resumed session at its
-// defaults (agy #1460, measured on 1.5.14), so a resume that omits them re-applies these. A
-// restarted server starts empty.
-const sessionSettings = new Map();
 
 export const DEFAULT_BACKGROUND_WAIT_MS = 10 * 60 * 1000;
 
@@ -507,6 +503,8 @@ export async function runDelegate({
   let effectiveEffort;
   let noSettingsRecord = false;
   let defaultUnavailable = false;
+  /** @type {string | undefined} */
+  let retiredModel;
   const contextWarnings = [];
   try {
     const res = await supervisor.supervise(async () => {
@@ -521,11 +519,16 @@ export async function runDelegate({
       // defaults (agy #1460), so model, effort and mode are compared and re-sent every time.
       let options = client.configOptions;
       // Only a resume that took inherits: a fallback to a fresh session is a different session.
-      const earlier = resumeSessionId && sessionId === resumeSessionId ? sessionSettings.get(sessionId) : undefined;
-      // The record lives in memory: a server restarted since the session ran has none to apply.
+      let earlier = resumeSessionId && sessionId === resumeSessionId ? await recallSettings(sessionId) : undefined;
+      // None for a session this plugin never ran, or last ran past the time a record is kept.
       noSettingsRecord = !!resumeSessionId && sessionId === resumeSessionId && !earlier && model === undefined;
       // The default applies only where agy offers it: an account without it runs agy's own default.
       const offered = allowedValues(modelOption(options));
+      // A record outlives the model it names: agy may have retired it since.
+      if (model === undefined && earlier?.model !== undefined && offered.length > 0 && !offered.includes(earlier.model)) {
+        retiredModel = earlier.model;
+        earlier = undefined;
+      }
       defaultUnavailable = model === undefined && earlier?.model === undefined
         && offered.length > 0 && !offered.includes(DEFAULT_MODEL);
       const targetModel = model ?? earlier?.model ?? (defaultUnavailable ? configOptionValue(options, "model") : DEFAULT_MODEL);
@@ -545,7 +548,7 @@ export async function runDelegate({
       }
       servedModel = configOptionValue(options, "model") ?? modelBeforeEffort;
       // Saved once agy accepted them, so a resume here reapplies them.
-      sessionSettings.set(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
+      await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
       // What agy reported in force, never the requested value.
       effectiveEffort = effortSettings(options);
       await client.setMode(sessionId, agyMode);
@@ -701,8 +704,11 @@ export async function runDelegate({
     if (defaultUnavailable) {
       protocolWarnings.push(`${DEFAULT_MODEL}, the default model, is not offered on this account, so agy's default${servedModel ? ` (${servedModel})` : ""} ran. Pass model to choose one.`);
     }
+    if (retiredModel) {
+      protocolWarnings.push(`agy no longer offers ${retiredModel}, the model set earlier on this session, so it ran${servedModel ? ` ${servedModel}` : " the default model"}. Pass model to choose one.`);
+    }
     if (noSettingsRecord) {
-      protocolWarnings.push(`This server has no record of the model set earlier on this session, as it keeps none across restarts, so it ran the default model${servedModel ? ` (${servedModel})` : ""}. Pass model to choose one.`);
+      protocolWarnings.push(`There is no record of the model set earlier on this session, so it ran the default model${servedModel ? ` (${servedModel})` : ""}. Pass model to choose one.`);
     }
     protocolWarnings.push(...contextWarnings);
     protocolWarnings.push(...frameWarnings);

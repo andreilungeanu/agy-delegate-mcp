@@ -83,9 +83,10 @@ not fail the call.
   to `plan`. `ask` also prefixes the prompt with an answer-only instruction; agy has no ask mode.
 - **Resume**: `session/resume`, which restores the conversation without replaying it. agy opens a
   resumed session at its default model, thinking level and mode, so all three are compared and
-  re-sent; a `model` the caller leaves out is taken from what this process recorded for the session
+  re-sent; a `model` the caller leaves out is taken from what the bridge recorded for the session
   (the model agy ran when model or effort was last set), and an omitted `effort` likewise unless
-  `model` changes. agy answers an unknown id and a failed read with the same `-32603`; the bridge
+  `model` changes. The record is a file per session in `~/.agy-delegate-mcp/sessions`, holding only
+  those two values and deleted after 90 days without a run. agy answers an unknown id and a failed read with the same `-32603`; the bridge
   checks `session/list` (every session the account has, one page) and starts fresh only for an id agy
   does not list.
 - **Plan**: in plan mode agy writes the plan with a `write_file` call carrying `ArtifactMetadata`,
@@ -143,6 +144,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/session-supervisor.js` | Handshake and hard-cap timeouts. |
 | `src/agent-reported-files.js` | Path normalization for `filesReportedByEditTools`. |
 | `src/doctor.js` | Diagnostics. |
+| `src/session-settings.js` | Records each session's model and effort for a later resume. |
 | `src/usage.js` | Reads the account's quota from `agy usage --json` for `doctor`. |
 | `src/turn-state.js` | Per-turn accumulation, artifacts, and the `reset()` declaration. |
 | `src/model-options.js` | Thinking-level option resolution (`effort`). |

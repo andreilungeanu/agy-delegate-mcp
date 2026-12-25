@@ -59,10 +59,11 @@ failed, meaning none of that work was in context.
 ## Resume
 
 agy reopens a resumed session at its defaults, so the bridge re-sends `mode` every time, and
-`model` and `effort` when it has them. A resume that omits `model` uses the model this server
-process last set on the session; an omitted `effort` uses the last one set, unless `model`
-changes. A server with no record of the session (restarted, or not the one that ran it) runs
-`gemini-helium` when `model` is omitted, and says so in `protocolWarnings`. For a `delegate`
+`model` and `effort` when it has them. A resume that omits `model` uses the model last
+set on the session, across server restarts; an omitted `effort` uses the last one set, unless
+`model` changes. With no record of the session (never run through this plugin, or not for 90 days),
+or a recorded model agy no longer offers, an omitted `model` runs `gemini-helium`, with a
+`protocolWarnings` entry. For a `delegate`
 run as an MCP task, the task id works as `resumeSessionId` while this server process runs.
 
 ## Running turns
