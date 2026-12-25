@@ -214,6 +214,23 @@ test("doctor deep says usage is unreadable when agy has no usage command or prin
   }
 });
 
+test("doctor deep warns from exactly 80% used, and says 100% only when nothing is left", async () => {
+  const out = await doctorWithUsage(agyUsage(bucket("weekly", 0.204), bucket("5h", 0.004)));
+  assert.deepEqual(out.usage.groups[0].windows.map((w) => w.usedPercent), [80, 99]);
+  assert.deepEqual(out.warnings, ["agy's 5h usage for Gemini Models is at 99%."]);
+  const at = await doctorWithUsage(agyUsage(bucket("weekly", 0.2)));
+  assert.deepEqual(at.warnings, ["agy's 7d usage for Gemini Models is at 80%."]);
+});
+
+test("doctor deep does not trust quota from an agy usage that failed", async () => {
+  process.env.STUB_USAGE_EXIT = "1";
+  try {
+    assert.deepEqual((await doctorWithUsage(agyUsage(bucket("5h", 0.5)))).usage, { ran: false, reason: "unreadable" });
+  } finally {
+    delete process.env.STUB_USAGE_EXIT;
+  }
+});
+
 test("doctor deep reads no usage when the session did not open", async () => {
   const failing = () => ({ start: async () => { throw new Error("no"); }, stop: () => {} });
   const out = await doctorWithUsage(undefined, { clientFactory: failing, readUsage: async () => assert.fail("read") });
