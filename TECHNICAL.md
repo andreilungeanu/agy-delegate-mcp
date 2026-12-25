@@ -45,6 +45,7 @@ nothing to report are left out. It makes no model call.
 | `agent.command` | Resolved launcher command line, with `ACP_AGENT_COMMAND` / `ACP_AGENT_ARGS` applied. |
 | `agent.version` | `--version` output, or `null`. `found: false` means it is not installed; `found: true` with a `null` version means it exists but did not answer — `agent.error` says why. |
 | `agent.error` | Present only when `version` is `null` on a launcher that does exist, e.g. the probe timed out or `--version` exited non-zero. |
+| `agent.latestVersion` | The newest agy release for this platform, from the manifest `agy update` reads; a warning names it when the installed one is older. Absent when it cannot be read. |
 | `auth.status` | `unknown` without `deep` (agy has no status command). With `deep`: `ok` once a session opened, `logged-out` when agy answered `session/new` with ACP's `auth_required` (-32000). |
 | `auth.plan` | With `deep`: the account tier agy reports in `session/new`'s `_meta.antigravity.tier`, e.g. `Google AI Pro`. |
 | `workspace` | `path` (the `workspace` argument, default the server's cwd), `exists`, `isDirectory`. |
