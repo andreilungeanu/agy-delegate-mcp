@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-25
+
+### Added
+
+- `doctor deep` reports the 5h and weekly quota of each model group (`usage`), with a warning from 80%
+  used.
+- `doctor` reports the latest agy release and warns when the installed one is older.
+
+### Changed
+
+- With no `model`, a new session runs `gemini-helium`, which replaces `gemini-4-hydrogen`.
+- A resume keeps the session's model and effort across server restarts. They are recorded in
+  `~/.agy-delegate-mcp/sessions` for 90 days after the last run. A recorded model or effort agy no
+  longer offers is dropped, with a warning.
+- MCP SDK 2.6.0.
+
+### Fixed
+
+- A resume cancelled during setup leaves the session's model and effort as they were.
+- On Windows, stopping a run uses `taskkill` from `System32`, not one in the server's own directory.
+
 ## [2.3.0] - 2026-11-25
 
 ### Added
