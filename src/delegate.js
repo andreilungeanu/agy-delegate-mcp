@@ -505,6 +505,8 @@ export async function runDelegate({
   let defaultUnavailable = false;
   /** @type {string | undefined} */
   let retiredModel;
+  /** @type {string | undefined} */
+  let retiredEffort;
   const contextWarnings = [];
   try {
     const res = await supervisor.supervise(async () => {
@@ -533,7 +535,7 @@ export async function runDelegate({
         && offered.length > 0 && !offered.includes(DEFAULT_MODEL);
       const targetModel = model ?? earlier?.model ?? (defaultUnavailable ? configOptionValue(options, "model") : DEFAULT_MODEL);
       // A remembered effort holds only on the model it was set for: another model may not offer it.
-      const targetEffort = effort ?? (targetModel === earlier?.model ? earlier?.effort : undefined);
+      let targetEffort = effort ?? (targetModel === earlier?.model ? earlier?.effort : undefined);
       if (targetModel !== undefined) {
         assertKnownModel(options, targetModel);
         if (configOptionValue(options, "model") !== targetModel) {
@@ -542,13 +544,18 @@ export async function runDelegate({
       }
       // Kept across the effort reply, which may carry only the option it changed.
       const modelBeforeEffort = configOptionValue(options, "model");
+      // As with the model: only a level the caller names is worth failing over.
+      if (effort === undefined && targetEffort !== undefined && resolveEffort(options, targetEffort).status !== "matched") {
+        retiredEffort = targetEffort;
+        targetEffort = undefined;
+      }
       if (targetEffort !== undefined) {
         const target = targetModel ?? modelBeforeEffort ?? "the session's model";
         options = optionsFrom(await applyEffort(client, sessionId, target, targetEffort, options));
       }
       servedModel = configOptionValue(options, "model") ?? modelBeforeEffort;
-      // Saved once agy accepted them, so a resume here reapplies them.
-      await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
+      // Saved once agy accepted them, and not by a setup that a cancel left running.
+      if (!supervisor.settled) await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
       // What agy reported in force, never the requested value.
       effectiveEffort = effortSettings(options);
       await client.setMode(sessionId, agyMode);
@@ -706,6 +713,9 @@ export async function runDelegate({
     }
     if (retiredModel) {
       protocolWarnings.push(`agy no longer offers ${retiredModel}, the model set earlier on this session, so it ran${servedModel ? ` ${servedModel}` : " the default model"}. Pass model to choose one.`);
+    }
+    if (retiredEffort) {
+      protocolWarnings.push(`${servedModel ?? "The model"} no longer offers ${retiredEffort}, the effort set earlier on this session, so it ran at agy's level for the model. Pass effort to choose one.`);
     }
     if (noSettingsRecord) {
       protocolWarnings.push(`There is no record of the model set earlier on this session, so it ran the default model${servedModel ? ` (${servedModel})` : ""}. Pass model to choose one.`);

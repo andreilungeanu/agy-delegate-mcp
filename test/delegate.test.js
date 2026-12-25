@@ -368,6 +368,19 @@ test("a setup reply that lands after a cancel leaves the session's remembered se
   assert.equal(bare.effectiveModel, "gemini-3.8-flash");
 });
 
+// The model asked for is agy's current one, so no request is in flight for the cancel to fail.
+test("a resume cancelled while its record is read leaves the record alone", async () => {
+  const run = (args) => runDelegate({ spec: "do the thing", workspace: process.cwd(), resumeSessionId: "known-other", clientFactory: fakeFactory, ...args });
+  await run({ model: "gemini-3.8-flash" });
+  const cancelled = await run({
+    model: "gemini-4-neon",
+    onSessionReady: (sessionId, client) => client.cancel(sessionId),
+  });
+  assert.equal(cancelled.stopReason, "cancelled");
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal((await run({})).effectiveModel, "gemini-3.8-flash");
+});
+
 // Off the wire: the counts come from the session/prompt reply and the context from the
 // usage_update frame, the two places agy 1.5.14 reports them.
 test("runDelegate returns the turn's token usage and the session's context fill", async () => {

@@ -86,7 +86,7 @@ not fail the call.
   re-sent; a `model` the caller leaves out is taken from what the bridge recorded for the session
   (the model agy ran when model or effort was last set), and an omitted `effort` likewise unless
   `model` changes. The record is a file per session in `~/.agy-delegate-mcp/sessions`, holding only
-  those two values and deleted after 90 days without a run. agy answers an unknown id and a failed read with the same `-32603`; the bridge
+  those two values and unused after 90 days without a run, then deleted at a later delegation. agy answers an unknown id and a failed read with the same `-32603`; the bridge
   checks `session/list` (every session the account has, one page) and starts fresh only for an id agy
   does not list.
 - **Plan**: in plan mode agy writes the plan with a `write_file` call carrying `ArtifactMetadata`,
