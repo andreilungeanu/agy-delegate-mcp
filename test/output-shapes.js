@@ -96,4 +96,13 @@ export const doctorOutputShape = {
   warnings: z.array(z.string()),
   session: z.object(doctorSessionShape).passthrough().optional(),
   models: z.object(doctorModelsShape).passthrough().optional(),
+  usage: z.union([
+    z.object({ ran: z.literal(false), reason: z.string() }).strict(),
+    z.object({
+      groups: z.array(z.object({
+        name: z.unknown(),
+        windows: z.array(z.object({ window: z.string(), usedPercent: z.number(), resetsAt: z.string().optional() }).strict()),
+      }).strict()),
+    }).strict(),
+  ]).optional(),
 };

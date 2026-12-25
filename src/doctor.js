@@ -1,11 +1,12 @@
 import process from "node:process";
 import { existsSync, statSync } from "node:fs";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
-import { commandExists, resolveAcpSpawn } from "./spawn.js";
+import { commandExists, launcherCall, resolveAcpSpawn } from "./spawn.js";
 import { children, spawnChild, stopChild } from "./proc.js";
 import { readPackageVersion } from "./version.js";
 import { allowedValues, describeOptions } from "./model-options.js";
 import { DEFAULT_MODEL } from "./delegate.js";
+import { describeUsage, readAgyUsage } from "./usage.js";
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const VERSION_PROBE_TIMEOUT_MS = 10_000;
@@ -30,11 +31,6 @@ function formatCommand({ command, args }) {
   return args?.length ? bits.join(" ") : formatArg(command);
 }
 
-function isJsLauncher(command) {
-  const trimmed = String(command || "").replace(/^["']|["']$/g, "");
-  return /\.(?:cjs|mjs|js)$/i.test(trimmed);
-}
-
 function describeWorkspace(workspace, warnings) {
   let stat = null;
   try { stat = statSync(workspace); } catch {}
@@ -52,17 +48,10 @@ function describeWorkspace(workspace, warnings) {
  */
 export function probeAgentVersion(spawnSpec, timeoutMs = VERSION_PROBE_TIMEOUT_MS, { signal, registry = children } = {}) {
   const { command, args, options } = spawnSpec;
-  const launcher = String(command || "").replace(/^["']|["']$/g, "");
-  const isJsScript = isJsLauncher(launcher);
-  const execCommand = isJsScript ? process.execPath : command;
-  // --version replaces the acp subcommand, so a launcher prefix ("cmd /c agy acp") still reaches
-  // agy. With no acp token, --version goes alone.
-  const acpAt = Array.isArray(args) ? args.indexOf("acp") : -1;
-  const versionArgs = [...(acpAt > 0 ? args.slice(0, acpAt) : []), "--version"];
-  const execArgs = isJsScript ? [launcher, ...versionArgs] : versionArgs;
+  const { command: execCommand, args: execArgs, script } = launcherCall({ command, args }, ["--version"]);
   const aborted = { version: null, error: "version probe aborted by MCP host" };
   // Interrupted already, or shutting down: nothing is spawned, and found comes from the lookup alone.
-  const notRun = (error) => Promise.resolve({ found: isJsScript ? existsSync(launcher) : commandExists(launcher, options?.env), version: null, error });
+  const notRun = (error) => Promise.resolve({ found: script ? existsSync(script) : commandExists(command, options?.env), version: null, error });
   if (signal?.aborted) return notRun(aborted.error);
   let child;
   try {
@@ -206,6 +195,7 @@ function isLater(latest, installed) {
  *   versionTimeoutMs?: number,
  *   readVersion?: () => string,
  *   readLatest?: typeof readLatestAgyVersion,
+ *   readUsage?: typeof readAgyUsage,
  *   env?: NodeJS.ProcessEnv,
  *   signal?: AbortSignal,
  * }} [opts]
@@ -220,6 +210,7 @@ export async function runDoctor({
   versionTimeoutMs = VERSION_PROBE_TIMEOUT_MS,
   readVersion = readPackageVersion,
   readLatest = readLatestAgyVersion,
+  readUsage = readAgyUsage,
   env = process.env,
   signal,
 } = {}) {
@@ -272,6 +263,8 @@ export async function runDoctor({
         warnings.push(`The default model ${DEFAULT_MODEL} is not among the models this account offers; a delegation that names no model runs agy's default (${models.current ?? "unknown"}).`);
       }
     }
+    // After the handshake: agy processes that start together can fail session/new.
+    if (session.ok) out.usage = describeUsage(await readUsage(spawnSpec, { signal }), warnings) ?? { ran: false, reason: "unreadable" };
   }
 
   return out;

@@ -96,6 +96,20 @@ export function spawnArgv(command, args, options) {
   return { command: file, args: argv, options };
 }
 
+/**
+ * The command for another agy subcommand through the configured launcher. `tail` replaces acp and what
+ * follows it, so a launcher prefix ("cmd /c agy acp") still reaches agy; with no acp token it goes alone.
+ * @param {{ command: string, args?: string[] }} spec @param {string[]} tail
+ * @returns {{ command: string, args: string[], script?: string }} script: a .js launcher, run with node
+ */
+export function launcherCall({ command, args }, tail) {
+  const launcher = String(command || "").replace(/^["']|["']$/g, "");
+  const acpAt = Array.isArray(args) ? args.indexOf("acp") : -1;
+  const own = [...(acpAt > 0 ? /** @type {string[]} */ (args).slice(0, acpAt) : []), ...tail];
+  if (!/\.(?:cjs|mjs|js)$/i.test(launcher)) return { command, args: own };
+  return { command: process.execPath, args: [launcher, ...own], script: launcher };
+}
+
 export function commandExists(command, env = process.env) {
   return findCommand(command, env) !== null;
 }

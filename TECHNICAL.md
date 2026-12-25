@@ -61,6 +61,7 @@ workspace and adds:
 | `models.current` | The model a new session opens on; `null` when the agent reported none. |
 | `models.default` / `models.defaultAvailable` | The model a delegation that names none asks for, and whether `available` holds it (`null` when the agent listed no models). |
 | `models.currentModelOptions` | `{ id, name?, category?, values, currentValue? }[]` for `models.current` only — any other model needs a `set_model` this handshake does not send. |
+| `usage` | `agy usage --json`, read once the session opened: `groups`, each `{ name, windows: { window, usedPercent, resetsAt? }[] }`, with a warning from 80% used. `{ ran: false, reason: "unreadable" }` on an agy without the command. |
 
 Fields relayed verbatim from the agent are typed as unknown in the schema on purpose: doctor is
 what you run when the agent is already misbehaving, so an odd value must read as a diagnostic,
@@ -142,6 +143,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/session-supervisor.js` | Handshake and hard-cap timeouts. |
 | `src/agent-reported-files.js` | Path normalization for `filesReportedByEditTools`. |
 | `src/doctor.js` | Diagnostics. |
+| `src/usage.js` | Reads the account's quota from `agy usage --json` for `doctor`. |
 | `src/turn-state.js` | Per-turn accumulation, artifacts, and the `reset()` declaration. |
 | `src/model-options.js` | Thinking-level option resolution (`effort`). |
 | `src/proc.js` | Liveness check and process kill. |

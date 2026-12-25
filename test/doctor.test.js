@@ -178,6 +178,48 @@ test("runDoctor deep:false does not run handshake", async () => {
   assert.equal(out.models, undefined);
 });
 
+/** What agy 1.6.4 prints for `usage --json`, cut to the fields doctor reads. */
+const agyUsage = (...buckets) => JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups: [{ name: "Gemini Models", buckets }] } } });
+const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, ...(reset_time ? { reset_time } : {}) });
+
+async function doctorWithUsage(usage, opts = {}) {
+  const session = () => ({ start: async () => {}, initialize: async () => {}, newSession: async () => ({ sessionId: "s" }), stop: () => {} });
+  if (usage) process.env.STUB_USAGE = usage;
+  try {
+    return await runDoctor({ deep: true, spawnSpec: stubSpawnSpec(), clientFactory: session, workspace: process.cwd(), ...opts });
+  } finally {
+    delete process.env.STUB_USAGE;
+  }
+}
+
+test("doctor deep reports each window agy usage prints, and warns from 80% used", async () => {
+  const quiet = await doctorWithUsage(agyUsage(bucket("weekly", 0.9394, "2026-12-26T21:58:16Z"), bucket("5h", 1)));
+  assert.deepEqual(quiet.usage, {
+    groups: [{ name: "Gemini Models", windows: [{ window: "7d", usedPercent: 6, resetsAt: "2026-12-26T21:58:16Z" }, { window: "5h", usedPercent: 0 }] }],
+  });
+  assert.deepEqual(quiet.warnings, []);
+
+  const low = await doctorWithUsage(agyUsage(bucket("weekly", 0.15), bucket("5h", 0, "2026-12-25T10:29:46Z")));
+  assert.deepEqual(low.warnings, [
+    "agy's 7d usage for Gemini Models is at 85%.",
+    "agy's 5h limit for Gemini Models is used up; it resets at 2026-12-25T10:29:46Z.",
+  ]);
+});
+
+test("doctor deep says usage is unreadable when agy has no usage command or prints something else", async () => {
+  for (const printed of [undefined, "not json", JSON.stringify({ status: "SUCCESS" }), agyUsage()]) {
+    const out = await doctorWithUsage(printed);
+    assert.deepEqual(out.usage, { ran: false, reason: "unreadable" }, String(printed));
+    assert.deepEqual(out.warnings, []);
+  }
+});
+
+test("doctor deep reads no usage when the session did not open", async () => {
+  const failing = () => ({ start: async () => { throw new Error("no"); }, stop: () => {} });
+  const out = await doctorWithUsage(undefined, { clientFactory: failing, readUsage: async () => assert.fail("read") });
+  assert.equal(out.usage, undefined);
+});
+
 test("runDoctor deep:true runs handshake via clientFactory", async () => {
   const calls = [];
   const clientFactory = ({ spawnSpec }) => {

@@ -317,7 +317,7 @@ export function buildServer({
         deep: z
           .boolean()
           .default(false)
-          .describe("Also open an ACP session: checks sign-in and adds the plan, the models this account offers, the default model check, modes and the current model's options."),
+          .describe("Also open an ACP session: checks sign-in and adds the plan, 5h/weekly usage, the models this account offers, the default model check, modes and the current model's options."),
         workspace: z.string().optional(),
       }).strict(),
       title: "Diagnose Antigravity delegation setup",
