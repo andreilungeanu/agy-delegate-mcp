@@ -14,7 +14,7 @@ import { effortSettings, optionsFrom, resolveEffort, allowedValues } from "./mod
 import { transcriptFrames } from "./jsonrpc.js";
 
 // The model a session runs when the caller sets none and the session has no model on record.
-export const DEFAULT_MODEL = "gemini-4-hydrogen";
+export const DEFAULT_MODEL = "gemini-helium";
 export const DEFAULT_HANDSHAKE_MS = 60000;
 
 // Model and effort last set on each session by this process. agy reopens a resumed session at its

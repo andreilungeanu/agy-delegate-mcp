@@ -1,6 +1,6 @@
 # Antigravity Delegate
 
-**Turn your coding agent into a council. Bring Gemini Neon and Hydrogen into the conversation, then hand them the work.**
+**Turn your coding agent into a council. Bring Gemini Neon and Helium into the conversation, then hand them the work.**
 
 [![npm version](https://img.shields.io/npm/v/agy-delegate-mcp)](https://www.npmjs.com/package/agy-delegate-mcp)
 [![npm downloads](https://img.shields.io/npm/dt/agy-delegate-mcp)](https://www.npmjs.com/package/agy-delegate-mcp)
@@ -57,7 +57,7 @@ Your agent writes the brief, agy edits the files, and your agent reads the diff 
 
 ## Your agent and its peers
 
-Each plugin works on its own, and they are built to work together. Install the ones your subscriptions cover, and the agent you already use can bring Gemini 4 Neon, Carbon or Hydrogen, GPT-6.2 Sol or Astra, and Grok 4.7 or Composer 2.5 into the same conversation as peers. One question goes to all of them in parallel, and your agent sets their answers beside its own.
+Each plugin works on its own, and they are built to work together. Install the ones your subscriptions cover, and the agent you already use can bring Gemini 4 Neon or Carbon, Gemini Helium, GPT-6.2 Sol or Astra, and Grok 4.7 or Composer 2.5 into the same conversation as peers. One question goes to all of them in parallel, and your agent sets their answers beside its own.
 
 > Ask Gemini Neon, Codex Sol and Grok 4.7 how they would restructure the auth module, then tell me where they agree.
 
@@ -65,7 +65,7 @@ Each plugin works on its own, and they are built to work together. Install the o
 
 - [Codex Delegate](https://github.com/andreilungeanu/codex-delegate-mcp) — the OpenAI Codex CLI: GPT-6.2 Sol, GPT-6.2 Astra and the other Codex models
 - [Grok Delegate](https://github.com/andreilungeanu/grok-delegate-mcp) — the Grok Build CLI: Grok 4.7, Composer 2.5
-- **Antigravity Delegate** (this one) — Google Antigravity's CLI: Gemini 4 Neon, Carbon and Hydrogen
+- **Antigravity Delegate** (this one) — Google Antigravity's CLI: Gemini 4 Neon and Carbon, and Gemini Helium
 
 Model names are examples; each CLI offers what your account includes.
 

@@ -8,7 +8,7 @@ import { stampSettlement } from "../src/acp-client.js";
 const DEFAULT_MODEL = "gemini-4-neon";
 const DEFAULT_LEVEL = "high";
 // agy's own default; the bridge sends its default (BRIDGE_DEFAULT) whenever model is unset.
-const LEVELS = { "gemini-4-neon": ["low", "medium", "high", "xhigh"], "gemini-3.8-flash": ["low", "medium", "high"], "gemini-4-hydrogen": ["low", "medium", "high"] };
+const LEVELS = { "gemini-4-neon": ["low", "medium", "high", "xhigh"], "gemini-3.8-flash": ["low", "medium", "high"], "gemini-helium": ["low", "medium", "high", "xhigh"] };
 
 function agyOptions(model, level) {
   return [
@@ -83,7 +83,7 @@ function expected({ first, kind, second }) {
   };
 }
 
-const MODELS = [undefined, "gemini-4-neon", "gemini-3.8-flash", "gemini-4-hydrogen"];
+const MODELS = [undefined, "gemini-4-neon", "gemini-3.8-flash", "gemini-helium"];
 const cases = [];
 for (const effortReplyOmitsModel of [false, true]) {
   for (const kind of ["takes", "falls-back", "no-record"]) {
