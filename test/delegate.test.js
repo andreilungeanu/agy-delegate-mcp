@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import process from "node:process";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
