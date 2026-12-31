@@ -6,8 +6,7 @@ import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError, rpcNote } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
-import { executionSummary } from "./execution.js";
-import { buildResult, fmtDuration, isTokenCount, readUsage } from "./result.js";
+import { buildResult, fmtDuration, isTokenCount, sharedFields } from "./result.js";
 import { SESSION_RETRY_MS, configureSession, openSession } from "./open-session.js";
 import { transcriptFrames } from "./jsonrpc.js";
 
@@ -259,6 +258,8 @@ export async function runDelegate({
 
   let sessionId;
   let resumeError;
+  // False when the resume failed and a fresh session opened instead.
+  let resumed = false;
   // Otherwise a resume hint reads as continuing work that was never in context.
   const resumeNote = () => (resumeError
     ? `resuming ${resumeSessionId} had already failed (${resumeError}), so this ran as a fresh session and none of that earlier work was in context.`
@@ -282,11 +283,11 @@ export async function runDelegate({
       const sess = await openSession(client, resumeSessionId, workspace, sessionRetryMs);
       sessionId = sess.sessionId;
       resumeError = sess.resumeError;
+      resumed = !!resumeSessionId && sessionId === resumeSessionId;
       supervisor.setSessionId(sessionId);
       onSessionReady?.(sessionId, client);
       ({ servedModel, effectiveEffort, warnings: settingWarnings } = await configureSession(client, {
-        sessionId, resumed: !!resumeSessionId && sessionId === resumeSessionId,
-        model, effort, mode: agyMode, isSettled: () => supervisor.settled,
+        sessionId, resumed, model, effort, mode: agyMode, isSettled: () => supervisor.settled,
       }));
       state.reset();
       supervisor.promptStarted();
@@ -358,8 +359,7 @@ export async function runDelegate({
     if (resumeError) warnings.push(`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`);
     warnings.push(...settingWarnings, ...contextWarnings, ...frameWarnings, ...steerWarnings);
     out = buildResult(res, state, {
-      sessionId, resumed: !!resumeSessionId && sessionId === resumeSessionId,
-      workspace, mode, model, servedModel, effectiveEffort, replies,
+      sessionId, resumed, workspace, mode, model, servedModel, effectiveEffort, replies,
       backgroundWaited, backgroundWaitRanOut, warnings,
     });
     return out;
@@ -367,7 +367,7 @@ export async function runDelegate({
     // A cancel before the prompt is the outcome the caller asked for: there was no turn to fail.
     if (err?.reason === "cancelled-in-setup" && sessionId) {
       out = { result: "", sessionId, resultSource: "none", stopReason: "cancelled" };
-      if (resumeSessionId && sessionId === resumeSessionId) out.resumed = true;
+      if (resumed) out.resumed = true;
       if (resumeError) out.protocolWarnings = [`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`];
       return out;
     }
@@ -377,19 +377,7 @@ export async function runDelegate({
     const reason = err?.reason || (err?.code === -32000 ? "not-signed-in"
       : fromAgy ? (QUOTA_ERROR.test(err.message) ? "quota-exceeded" : "agent-error") : undefined);
     failure = { cause: err, reason, notes: [], details: undefined };
-    if (sessionId) {
-      const files = normalizeAgentReportedFiles([...state.touched], workspace);
-      const execution = executionSummary(state.toolCallRecords);
-      const usage = readUsage(replies.map((r) => r?.usage));
-      failure.details = {
-        sessionId,
-        ...(resumeSessionId && sessionId === resumeSessionId ? { resumed: true } : {}),
-        ...(files.length ? { filesReportedByEditTools: files } : {}),
-        ...(execution ? { execution } : {}),
-        ...(usage ? { usage } : {}),
-        ...(state.contextUsage ? { context: state.contextUsage } : {}),
-      };
-    }
+    if (sessionId) failure.details = sharedFields(state, { sessionId, resumed, workspace, replies });
     const { notes } = failure;
     if (fromAgy) notes.push(rpcNote(err));
     if (!err?.reason && err?.code === -32000) notes.push(". agy is not signed in: run agy once in a terminal and sign in, then retry.");

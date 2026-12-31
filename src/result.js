@@ -31,6 +31,22 @@ function planText({ path: file, inBrain, content }) {
   try { return readFileSync(file, "utf8"); } catch { return content; }
 }
 
+/** @param {ReturnType<typeof import("./turn-state.js").makeTurnState>} state @param {{ sessionId: string, resumed: boolean, workspace: string, replies: any[] }} opts */
+export function sharedFields(state, { sessionId, resumed, workspace, replies }) {
+  const files = normalizeAgentReportedFiles([...state.touched], workspace);
+  const execution = executionSummary(state.toolCallRecords);
+  const usage = readUsage(replies.map((r) => r?.usage));
+  return {
+    sessionId,
+    ...(resumed ? { resumed: true } : {}),
+    // Absent means nothing reported, not nothing changed: shell edits emit no diff.
+    ...(files.length ? { filesReportedByEditTools: files } : {}),
+    ...(execution ? { execution } : {}),
+    ...(usage ? { usage } : {}),
+    ...(state.contextUsage ? { context: state.contextUsage } : {}),
+  };
+}
+
 // Synchronous, so nothing lands between the turn's end and its result.
 /**
  * @param {any} turn the prompt reply that ended the turn
@@ -99,27 +115,15 @@ export function buildResult(turn, state, {
     }
   }
   /** @type {any} */
-  const out = {
-    result,
-    sessionId,
-  };
-  // Absent means nothing reported, not nothing changed: shell edits emit no diff.
-  const filesReported = normalizeAgentReportedFiles([...state.touched], workspace);
-  if (filesReported.length) out.filesReportedByEditTools = filesReported;
+  const out = { result, ...sharedFields(state, { sessionId, resumed, workspace, replies }) };
   if (questions.length) out.questions = questions;
-  const execution = executionSummary(state.toolCallRecords);
-  if (execution) out.execution = execution;
-  // resultSource appears only as a caveat; resumed only when a resume took.
+  // resultSource appears only as a caveat.
   if (resultSource !== "post-tool" && resultSource !== "tool-free-stream") out.resultSource = resultSource;
-  if (resumed) out.resumed = true;
   // Present when the served model differs from the requested one, so whenever model was omitted
   // and agy reports one.
   if (servedModel !== undefined && servedModel !== model) out.effectiveModel = servedModel;
   if (effectiveEffort !== undefined) out.effectiveEffort = effectiveEffort;
   if (stopReason !== undefined) out.stopReason = stopReason;
-  const usage = readUsage(replies.map((r) => r?.usage));
-  if (usage) out.usage = usage;
-  if (state.contextUsage) out.context = state.contextUsage;
   // In plan mode agy's message points at the plan; the artifact's content is the plan. Other
   // artifacts are listed by path and summary.
   const artifacts = [...state.artifacts.values()];
