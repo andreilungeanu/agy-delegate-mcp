@@ -36,7 +36,9 @@ offers no `xhigh`, for example.
 
 ## Failures
 
-Errors come back as `delegate failed [<reason>]: …`.
+Errors come back as `delegate failed [<reason>]: …`. Once the session has opened, a second text block
+holds `{sessionId, resumed?, filesReportedByEditTools?, execution?, usage?, context?}` as JSON, with the
+meanings above.
 
 | Reason | Next step |
 | ------ | --------- |
@@ -54,8 +56,8 @@ Errors come back as `delegate failed [<reason>]: …`.
 | `handshake-timeout` | agy wedged during setup. Resume the id if the message names one; otherwise, or if it repeats, run `doctor`. |
 
 Timeout and exit failures also name the last tool call, the time since the last frame, the turn
-title, files reported edited and the `resumeSessionId`, plus a note if an earlier resume had
-failed, meaning none of that work was in context.
+title and the `resumeSessionId`, plus a note if an earlier resume had failed, meaning none of that
+work was in context.
 
 ## Resume
 

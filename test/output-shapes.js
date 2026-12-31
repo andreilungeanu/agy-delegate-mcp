@@ -51,6 +51,16 @@ export const delegateOutputShape = {
   })).optional(),
 };
 
+// The second text block of a failure whose session had opened.
+export const delegateFailureShape = {
+  sessionId: delegateOutputShape.sessionId,
+  resumed: delegateOutputShape.resumed,
+  filesReportedByEditTools: delegateOutputShape.filesReportedByEditTools,
+  execution: delegateOutputShape.execution,
+  usage: delegateOutputShape.usage,
+  context: delegateOutputShape.context,
+};
+
 // Relayed agent fields stay unknown, so an odd model id is a diagnostic, not a failed call. Each
 // nested object is its own shape because .strict() does not look inside a nested object.
 export const doctorAgentShape = {

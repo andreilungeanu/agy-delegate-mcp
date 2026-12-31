@@ -12,7 +12,7 @@ import { z } from "zod";
 import { AcpClient, stampSettlement } from "../src/acp-client.js";
 import { isChildAlive } from "../src/proc.js";
 import { runDelegate as rawRunDelegate, readUsage, executionSummary, RECENT_COMMANDS, OLDER_FAILED_COMMANDS } from "../src/delegate.js";
-import { delegateOutputShape } from "./output-shapes.js";
+import { delegateFailureShape, delegateOutputShape } from "./output-shapes.js";
 import { askingClientFactory } from "./fixtures/asking-client.js";
 
 const require = createRequire(import.meta.url);
@@ -21,10 +21,12 @@ const require = createRequire(import.meta.url);
 // Nothing else checks it: the shape is not declared to hosts, so a field added here but
 // forgotten there would drift undocumented and no other test would notice.
 const strictOutput = z.object(delegateOutputShape).strict();
+const strictFailure = z.object(delegateFailureShape).strict();
 // Short background waits by default: a replayed turn that leaves a tool running would otherwise
 // wait out the real 10 min. Tests of the wait itself pass their own values.
 const runDelegate = async (opts) => {
-  const out = await rawRunDelegate({ backgroundWaitMs: 300, backgroundSettleMs: 20, backgroundContinueMs: 300, ...opts });
+  const out = await rawRunDelegate({ backgroundWaitMs: 300, backgroundSettleMs: 20, backgroundContinueMs: 300, ...opts })
+    .catch((err) => { if (err?.details) strictFailure.parse(err.details); throw err; });
   strictOutput.parse(out);
   return out;
 };
@@ -2252,7 +2254,7 @@ test("an open ask_question is returned at once, not waited for", async () => {
 const modelError = (text) => msgChunk(`\n⚠ agent executor error: generating and executing: ${text}\n`);
 const QUOTA_429 = "Error 429, Message: You exceeded your current quota, please check your plan and billing details., Status: RESOURCE_EXHAUSTED, Details: []";
 
-test("a turn agy ends on an exhausted quota fails as quota-exceeded", async () => {
+test("a turn agy ends on an exhausted quota fails as quota-exceeded, with what it had done in details", async () => {
   const run = runDelegate({
     spec: "fix it", workspace: process.cwd(),
     clientFactory: replayFactory([
@@ -2267,6 +2269,12 @@ test("a turn agy ends on an exhausted quota fails as quota-exceeded", async () =
     assert.equal(err.reason, "quota-exceeded");
     assert.match(err.message, /You exceeded your current quota/);
     assert.match(err.message, /Resume with resumeSessionId sess-replay/);
+    assert.deepEqual(err.details, {
+      sessionId: "sess-replay",
+      filesReportedByEditTools: ["a.js"],
+      execution: { toolCalls: { edit: 1, execute: 1 }, commands: [{ command: "npm test", exitCode: 1 }] },
+      context: { used: 15, size: 1000 },
+    });
     return true;
   });
 });

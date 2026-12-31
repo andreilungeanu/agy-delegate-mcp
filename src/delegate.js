@@ -513,12 +513,15 @@ export async function runDelegate({
   const resumeNote = () => (resumeError
     ? `resuming ${resumeSessionId} had already failed (${resumeError}), so this ran as a fresh session and none of that earlier work was in context.`
     : undefined);
-  /** @type {{ cause: any, reason?: string, notes: string[] } | undefined} */
+  /** @type {{ cause: any, reason?: string, notes: string[], details?: Record<string, any> } | undefined} */
   let failure;
   /** @type {any} */
   let out;
   let servedModel;
   let effectiveEffort;
+  // The prompt replies that make up the turn: one, plus one per steer.
+  /** @type {any[]} */
+  let replies = [];
   let noSettingsRecord = false;
   let defaultUnavailable = false;
   /** @type {string | undefined} */
@@ -595,7 +598,7 @@ export async function runDelegate({
         let turn = settled.ok ? settled.value : undefined;
         let turnError = "error" in settled ? settled.error : undefined;
         let turnSeq = settled.seq;
-        const replies = settled.ok ? [turn] : [];
+        replies = settled.ok ? [turn] : [];
         // A steer settles the prompt before it at once with end_turn, so the turn ends with the
         // newest steer's reply. Each pass re-checks for a background command.
         for (;;) {
@@ -603,7 +606,7 @@ export async function runDelegate({
           // waited on.
           if (turn?.stopReason === "end_turn" && !state.modelError && !client.hasSteer?.() && state.backgroundToolCalls().length
             && await waitForBackground() === "cancelled") {
-            return { ...turn, stopReason: "cancelled", replies };
+            return { ...turn, stopReason: "cancelled" };
           }
           const steer = client.takeSteer?.();
           if (!steer) break;
@@ -632,7 +635,7 @@ export async function runDelegate({
         if (turn?.stopReason === "end_turn" && state.modelError) {
           throw makeError(QUOTA_ERROR.test(state.modelError) ? "quota-exceeded" : "agent-error", `agy's model call failed: ${state.modelError}`);
         }
-        return { ...turn, replies };
+        return turn;
       } finally {
         // Ended in the same tick as the last check above, so no steer lands unread.
         client.endTurn();
@@ -713,7 +716,7 @@ export async function runDelegate({
     if (servedModel !== undefined && servedModel !== model) out.effectiveModel = servedModel;
     if (effectiveEffort !== undefined) out.effectiveEffort = effectiveEffort;
     if (stopReason !== undefined) out.stopReason = stopReason;
-    const usage = readUsage((res?.replies ?? [res]).map((r) => r?.usage));
+    const usage = readUsage(replies.map((r) => r?.usage));
     if (usage) out.usage = usage;
     if (state.contextUsage) out.context = state.contextUsage;
     // In plan mode agy's message points at the plan; the artifact's content is the plan. Other
@@ -763,7 +766,20 @@ export async function runDelegate({
     const fromAgy = !err?.reason && typeof err?.code === "number";
     const reason = err?.reason || (err?.code === -32000 ? "not-signed-in"
       : fromAgy ? (QUOTA_ERROR.test(err.message) ? "quota-exceeded" : "agent-error") : undefined);
-    failure = { cause: err, reason, notes: [] };
+    failure = { cause: err, reason, notes: [], details: undefined };
+    if (sessionId) {
+      const files = normalizeAgentReportedFiles([...state.touched], workspace);
+      const execution = executionSummary(state.toolCallRecords);
+      const usage = readUsage(replies.map((r) => r?.usage));
+      failure.details = {
+        sessionId,
+        ...(resumeSessionId && sessionId === resumeSessionId ? { resumed: true } : {}),
+        ...(files.length ? { filesReportedByEditTools: files } : {}),
+        ...(execution ? { execution } : {}),
+        ...(usage ? { usage } : {}),
+        ...(state.contextUsage ? { context: state.contextUsage } : {}),
+      };
+    }
     const { notes } = failure;
     if (fromAgy) notes.push(rpcNote(err));
     if (!err?.reason && err?.code === -32000) notes.push(". agy is not signed in: run agy once in a terminal and sign in, then retry.");
@@ -777,8 +793,6 @@ export async function runDelegate({
       const age = fmtDuration(supervisor.msSinceActivity());
       notes.push(`\n\nLast ACP frame ${age} ago${state.lastToolLabel ? `; last tool call: ${state.lastToolLabel}` : ""}.`);
       if (state.sessionTitle) notes.push(` The agent titled this turn ${JSON.stringify(state.sessionTitle)}.`);
-      const files = normalizeAgentReportedFiles([...state.touched], workspace);
-      if (files.length) notes.push(` Files reported edited: ${files.join(", ")}.`);
     }
     // Any failure after the session opens leaves a live session, unknown-model and effort included.
     if (resumeError) notes.push(` Note: ${resumeNote()}`);
@@ -818,6 +832,6 @@ export async function runDelegate({
     }
   }
   // After teardown, so the exit note it adds is in the message.
-  const { cause, reason, notes } = failure;
-  throw makeError(reason, (cause?.message || String(cause)) + notes.join(""), { code: cause?.code, cause });
+  const { cause, reason, notes, details } = failure;
+  throw makeError(reason, (cause?.message || String(cause)) + notes.join(""), { code: cause?.code, cause, details });
 }

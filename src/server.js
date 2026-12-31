@@ -157,8 +157,11 @@ export async function runDelegateTool({
     return { content: [{ type: "text", text: JSON.stringify(out) }] };
   } catch (err) {
     return {
-      // The reason in brackets spares the caller parsing prose.
-      content: [{ type: "text", text: `delegate failed${err?.reason ? ` [${err.reason}]` : ""}: ` + (err?.message || String(err)) }],
+      // The reason in brackets spares the caller parsing prose; the second block is what the run had done.
+      content: [
+        { type: "text", text: `delegate failed${err?.reason ? ` [${err.reason}]` : ""}: ` + (err?.message || String(err)) },
+        ...(err?.details ? [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(err.details) }] : []),
+      ],
       isError: true,
     };
   } finally {

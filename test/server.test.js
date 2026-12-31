@@ -529,6 +529,16 @@ test("runDelegateTool cleans up inFlight and returns isError when runDelegate th
   assert.equal(inFlight.has("sess-x"), false);
 });
 
+test("a failure's details come as a second block of JSON, and a failure without them has one block", async () => {
+  const failWith = async (extra) => {
+    const runDelegate = async () => { throw Object.assign(new Error("agy's model call failed"), { reason: "quota-exceeded" }, extra); };
+    return (await runDelegateTool({ args: { spec: "test", mode: "agent" }, runDelegate, inFlight: new Map() })).content;
+  };
+  const details = { sessionId: "sess-x", filesReportedByEditTools: ["a.js"] };
+  assert.deepEqual((await failWith({ details })).map((c) => c.text), ["delegate failed [quota-exceeded]: agy's model call failed", JSON.stringify(details)]);
+  assert.equal((await failWith({})).length, 1);
+});
+
 test("runDelegateTool tags a failure with its reason so callers need not parse prose", async () => {
   const runDelegate = async () => {
     const err = new Error("Session hard-cap exceeded after 400ms");
