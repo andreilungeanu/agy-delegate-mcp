@@ -1993,9 +1993,10 @@ test("a question agy leaves open through ask_question comes back as the result",
   assert.ok(out.protocolWarnings.some((w) => /still running \(Run ask_question\)/.test(w) && /a resume answers/.test(w)));
 });
 
-test("runDelegate starts the agent in the workspace, not the server's directory", async () => {
+test("runDelegate starts the agent in the workspace, not the server's directory", async (t) => {
   const seen = [];
   const workspace = mkdtempSync(path.join(tmpdir(), "delegate-cwd-"));
+  t.after(() => rmSync(workspace, { recursive: true, force: true }));
   await runDelegate({
     spec: "do the thing", mode: "agent", workspace,
     clientFactory: (opts) => { seen.push(opts); return replayFactory([msgChunk("ok")])(); },

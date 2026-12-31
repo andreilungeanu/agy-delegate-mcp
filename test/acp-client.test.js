@@ -429,8 +429,9 @@ test("the exit error carries the whole of stderr, not a tail of it", async () =>
 
 // agy reads its process directory as workspace too: started from the MCP server's directory it
 // listed it and ran git status/diff there. The agent process has to start in the workspace.
-test("start() runs the agent in the cwd it was given", async () => {
+test("start() runs the agent in the cwd it was given", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "acp-cwd-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
   const client = new AcpClient({
     cwd: dir,
     spawnSpec: { command: process.execPath, args: ["-e", "process.stderr.write(process.cwd())"], options: { shell: false } },
