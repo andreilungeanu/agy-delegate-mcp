@@ -81,8 +81,9 @@ not fail the call.
   record for the session, the bridge sends `gemini-helium` (`DEFAULT_MODEL` in
   `src/delegate.js`), or leaves agy's current model, with a warning, when agy does not list it. `effort` goes out as
   `configId: "thought_level"`. The levels on offer differ per model.
-- **Mode**: `session/set_mode` before every prompt — `agent` and `ask` map to `auto`, `plan`
-  to `plan`. `ask` also prefixes the prompt with an answer-only instruction; agy has no ask mode.
+- **Mode**: `session/set_mode` before every prompt — `agent` and `ask` map to `auto`, or to
+  `default` when the session's modes lack `auto`; `plan` maps to `plan`. `ask` also prefixes the
+  prompt with an answer-only instruction; agy has no ask mode.
 - **Sandbox**: in `auto` a command runs in agy's sandbox first and is rerun outside it when it needs
   to be, which agy reviews. The sandbox has no network by default, so `npm install` first waits out
   npm's retries. An allow rule such as `read_url(registry.npmjs.org)` in agy's settings lets sandboxed

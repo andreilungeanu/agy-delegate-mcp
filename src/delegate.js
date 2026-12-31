@@ -261,6 +261,13 @@ function configOptionValue(configOptions, id) {
   return typeof opt?.currentValue === "string" ? opt.currentValue : undefined;
 }
 
+// agy leaves auto out of a session's modes where the machine or the account has none, a session on an API
+// key included. In default it asks before each command, which the request router approves. No list, no check.
+function offeredMode(sessionModes, mode) {
+  const offered = Array.isArray(sessionModes?.availableModes) ? sessionModes.availableModes : [];
+  return mode === "auto" && offered.length > 0 && !offered.some((m) => m?.id === "auto") ? "default" : mode;
+}
+
 // The model option's values are the accepted base ids (the thinking level is set separately).
 // Checked here because agy's -32602 "Unknown model ID" names none. No list, no check.
 function assertKnownModel(configOptions, model) {
@@ -557,7 +564,7 @@ export async function runDelegate({
       if (!supervisor.settled) await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
       // What agy reported in force, never the requested value.
       effectiveEffort = effortSettings(options);
-      await client.setMode(sessionId, agyMode);
+      await client.setMode(sessionId, offeredMode(client.sessionModes, agyMode));
       state.reset();
       supervisor.promptStarted();
       startHeartbeat();

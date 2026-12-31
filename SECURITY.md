@@ -8,7 +8,10 @@ that needs to leave it. The bridge **auto-approves every permission request** ag
 in every mode — `agent`, `plan` and `ask`. Each request is answered with the broadest allow option
 agy offered (`allow_always`, else `allow_once`).
 
-In `plan`, commands run outside the sandbox.
+In `plan`, commands run outside the sandbox. So do those of `agent` and `ask` where agy offers no auto
+mode, as on an API key, a business account or a machine that cannot run its
+[sandbox](https://antigravity.google/docs/sandbox/): they run in agy's default mode there. `doctor`
+with `deep: true` lists `auto` in `session.modes` when agy offers it.
 
 The permission rules in agy's own settings still apply. A command that matches a deny rule is
 refused and the run goes on; one that matches an ask rule raises a request, which the bridge

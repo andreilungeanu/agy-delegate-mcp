@@ -1826,10 +1826,13 @@ test("runDelegate skips model validation when the session reports no model optio
   assert.equal(out.sessionId, "sess-bare");
 });
 
+const offering = (...modes) => ({ sessionModes: { availableModes: modes.map((id) => ({ id })) } });
+
 for (const [mode, agyMode] of [["agent", "auto"], ["plan", "plan"], ["ask", "auto"]]) {
   test(`mode ${mode} sets agy mode ${agyMode}`, async () => {
     const calls = [];
-    await runDelegate({ spec: "the task", mode, workspace: process.cwd(), clientFactory: modelOptionsFactory(undefined, { calls }) });
+    const make = modelOptionsFactory(undefined, { calls });
+    await runDelegate({ spec: "the task", mode, workspace: process.cwd(), clientFactory: () => Object.assign(make(), offering("default", "accept-edits", "auto", "plan")) });
     assert.deepEqual(calls.find((c) => c[0] === "mode"), ["mode", agyMode]);
     const prompt = calls.find((c) => c[0] === "prompt")[1];
     if (mode === "ask") {
@@ -1840,6 +1843,17 @@ for (const [mode, agyMode] of [["agent", "auto"], ["plan", "plan"], ["ask", "aut
     }
   });
 }
+
+// The modes agy 1.6.7 lists for a session on an API key.
+test("where agy offers no auto mode, agent and ask run in default, and plan in plan", async () => {
+  const modeSent = async (mode) => {
+    const calls = [];
+    const make = modelOptionsFactory(undefined, { calls });
+    await runDelegate({ spec: "the task", mode, workspace: process.cwd(), clientFactory: () => Object.assign(make(), offering("default", "accept-edits", "plan")) });
+    return calls.find((c) => c[0] === "mode")[1];
+  };
+  assert.deepEqual([await modeSent("agent"), await modeSent("ask"), await modeSent("plan")], ["default", "default", "plan"]);
+});
 
 test("an unknown mode is refused before anything is spawned", async () => {
   let made = 0;
