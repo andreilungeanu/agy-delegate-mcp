@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
 import { DEFAULT_HARD_CAP_MS, SessionSupervisor } from "./session-supervisor.js";
 import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
-import { makeTurnState } from "./turn-state.js";
+import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError } from "./errors.js";
 import { effortSettings, optionsFrom, resolveEffort, allowedValues } from "./model-options.js";
 import { transcriptFrames } from "./jsonrpc.js";
@@ -252,6 +252,9 @@ export function executionSummary(records) {
   return out;
 }
 
+// JSON-RPC's invalid request, unknown method and invalid params: agy did not start the prompt.
+const REFUSED = new Set([-32600, -32601, -32602]);
+
 // In agy's message when Google refuses a model call over quota (HTTP 429).
 const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:reached|exceeded|exhausted|limit)|(?:exceeded|exhausted) your (?:current )?quota/i;
 
@@ -459,6 +462,10 @@ export async function runDelegate({
         try { onProgress?.(("running: " + state.lastToolLabel).slice(0, 200)); } catch {}
       } else {
         state.updateToolStatus(up.toolCallId, up.status);
+        // agy closed the call itself, so a refused steer has nothing to reopen.
+        if (isTerminalToolStatus(up.status)) {
+          for (const [i, ids] of closedBySteer.entries()) closedBySteer[i] = ids.filter((id) => id !== up.toolCallId);
+        }
       }
       if (input?.IsDaemon === true) state.markDaemon(up.toolCallId);
       // The opening frame's questions win; an update fills them in when it had none.
@@ -483,10 +490,13 @@ export async function runDelegate({
   let backgroundWaitRanOut = false;
   // One clock per delegation, kept across steered turns.
   let backgroundStartedAt;
+  // A steer cut the wait short: if agy refuses it, the continuation is still to come.
+  let waitInterrupted = false;
   const waitForBackground = async () => {
     const label = state.toolLabels.get(state.backgroundToolCalls()[0]) ?? state.lastToolLabel ?? "tool";
     try { onProgress?.(`waiting for agy's background command: ${label}`.slice(0, 200)); } catch {}
     const startedAt = (backgroundStartedAt ??= Date.now());
+    waitInterrupted = false;
     for (;;) {
       await new Promise((r) => setTimeout(r, Math.min(250, backgroundSettleMs)));
       backgroundWaited = Date.now() - startedAt;
@@ -496,7 +506,7 @@ export async function runDelegate({
       // cancel agy closes the call without the usage_update that would end a continuation.
       if (client.phase === "cancelled") return "cancelled";
       // A steer redirects the turn; its own prompt reply is what ends it now.
-      if (client.hasSteer?.()) return;
+      if (client.hasSteer?.()) { waitInterrupted = true; return; }
       if (state.modelError) return;
       if (backgroundWaited >= backgroundWaitMs) { backgroundWaitRanOut = true; return; }
       if (state.backgroundToolCalls().length) continue;
@@ -604,21 +614,22 @@ export async function runDelegate({
         for (;;) {
           // Only end_turn leaves a backgrounded command (measured); a refusal or output cap is not
           // waited on.
-          if (turn?.stopReason === "end_turn" && !state.modelError && !client.hasSteer?.() && state.backgroundToolCalls().length
+          if (turn?.stopReason === "end_turn" && !state.modelError && !client.hasSteer?.() && (state.backgroundToolCalls().length || waitInterrupted)
             && await waitForBackground() === "cancelled") {
             return { ...turn, stopReason: "cancelled" };
           }
           const steer = client.takeSteer?.();
           if (!steer) break;
-          const closed = closedBySteer.shift() ?? [];
           const reply = await steer;
+          const closed = closedBySteer.shift() ?? [];
           if (reply.ok) {
+            waitInterrupted = false;
             turn = reply.value;
             turnError = undefined;
             turnSeq = reply.seq;
             replies.push(turn);
-          } else if (reply.seq < turnSeq) {
-            // Refused before its target settled: that turn stands, and the warning tells the caller.
+          } else if (reply.seq < turnSeq || REFUSED.has(reply.error?.code)) {
+            // It never ran: that turn stands, and the warning tells the caller.
             steerWarnings.push(`a steer was rejected by agy and did not redirect the turn: ${reply.error?.message || String(reply.error)}`);
             // Its questions stay closed if a steer queued behind it reaches agy.
             if (closedBySteer.length) closedBySteer[0].push(...closed);

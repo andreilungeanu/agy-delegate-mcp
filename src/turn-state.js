@@ -3,7 +3,7 @@
 
 const RECOMMENDED = /^\(Recommended\)\s*/;
 
-const isTerminalToolStatus = (status) =>
+export const isTerminalToolStatus = (status) =>
   status === "completed" || status === "failed" || status === "cancelled";
 
 // Each stream reports its newest complete sentence, at most one per throttle window.

@@ -106,8 +106,8 @@ not fail the call.
   the bridge strips the slash before resolving it against the workspace.
 - **Steer**: a second `session/prompt` on the running session. agy settles the prompt it redirects
   at once with `end_turn`, so the turn ends with the newest steer's reply. A steer reply that fails
-  before the turn it targets settles is a refusal (a warning); one that fails after is the turn
-  failing.
+  before the turn it targets settles, or as an invalid request (`-32600` to `-32602`), is a refusal
+  (a warning); any other that fails after is the turn failing.
 - **Failed model call**: agy sends the error as a last message, `⚠ agent executor error: …`, and
   answers `end_turn`. The bridge fails the delegation: `quota-exceeded` for a quota error, else
   `agent-error`.

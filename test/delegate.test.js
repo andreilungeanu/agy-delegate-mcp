@@ -865,7 +865,7 @@ test("questions is reported alongside the warning for a background command still
   assert.match(out.protocolWarnings.join(" "), /npm run dev/);
 });
 
-// Steers while agy's question is open, before its turn ends; then is text agy sends after it.
+// Steers while agy's question is open, before its turn ends; then is the text or frame agy sends after it.
 const steerDuringAsk = (opts, { steers = 1, then } = {}) => {
   const factory = askingClientFactory(opts);
   return (o) => {
@@ -874,7 +874,7 @@ const steerDuringAsk = (opts, { steers = 1, then } = {}) => {
     client.prompt = async (...args) => {
       const turn = await prompt(...args);
       for (let i = 0; i < steers; i++) client.steer("sess-ask", "use b.js");
-      if (then) client.emit("update", { sessionId: "sess-ask", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: then } } });
+      if (then) client.emit("update", { sessionId: "sess-ask", update: typeof then === "string" ? msgChunk(then) : then });
       return turn;
     };
     return client;
@@ -892,6 +892,15 @@ test("a steer agy rejects leaves its question open, and returned", async () => {
   assert.equal(out.questions.length, 2);
   assert.equal(out.result, "Which file?");
   assert.match(out.protocolWarnings.join(" "), /a steer was rejected by agy/);
+});
+
+test("a question agy closes itself stays closed when the steer is rejected, and one it re-sends reopens", async () => {
+  const run = (status) => runDelegate({
+    spec: "Rename the variable.", workspace: process.cwd(),
+    clientFactory: steerDuringAsk({ rejects: 1 }, { then: { sessionUpdate: "tool_call_update", toolCallId: "ask1", status } }),
+  });
+  assert.equal((await run("completed")).questions, undefined);
+  assert.equal((await run("pending")).questions.length, 2);
 });
 
 test("text agy sends between a steer and its rejection stays with the reopened question", async () => {
@@ -2381,6 +2390,62 @@ test("a steer agy rejects leaves the turn's own result, with the rejection in pr
   assert.equal(out.result, "held finished");
   assert.deepEqual(out.usage, { scope: "turn", inputTokens: 5, totalTokens: 5 });
   assert.ok(out.protocolWarnings?.some((w) => /steer was rejected/.test(w) && /steer rejected/.test(w)), JSON.stringify(out.protocolWarnings));
+});
+
+// A stub whose steers fail with the code and delay the test gives.
+function failingSteers(sessionId) {
+  const client = stubClient(sessionId);
+  const steers = [];
+  client.hasSteer = () => steers.length > 0;
+  client.takeSteer = () => steers.shift();
+  client.failSteer = (code, ms) => steers.push(stampSettlement(new Promise((_, reject) => {
+    setTimeout(() => reject(Object.assign(new Error("steer failed"), { code })), ms);
+  })));
+  return client;
+}
+
+// The steer's reply arrives after the turn settled, as when agy finishes while the steer is on its way.
+const lateSteerFactory = (code) => () => {
+  const client = failingSteers("sess-late");
+  client.prompt = async () => {
+    client.failSteer(code, 30);
+    client.emit("update", { update: msgChunk("All done.") });
+    return { stopReason: "end_turn", usage: { totalTokens: 5 } };
+  };
+  return client;
+};
+
+test("a steer agy refuses after the turn finished leaves the finished turn's result", async () => {
+  const out = await runDelegate({ spec: "do it", workspace: process.cwd(), clientFactory: lateSteerFactory(-32602) });
+  assert.equal(out.result, "All done.");
+  assert.deepEqual(out.usage, { scope: "turn", totalTokens: 5 });
+  assert.match(out.protocolWarnings.join(" "), /a steer was rejected by agy .*steer failed/);
+});
+
+test("a refused steer does not end the wait for agy's continuation", async () => {
+  const out = await runDelegate({
+    spec: "build it", workspace: process.cwd(), backgroundWaitMs: 5000, backgroundSettleMs: 50, backgroundContinueMs: 2000,
+    clientFactory: () => {
+      const client = failingSteers("sess-cut");
+      const emit = (update) => client.emit("update", { update });
+      client.prompt = async () => {
+        emit(runCommand("c1", "npm run build"));
+        // The command finishes while the refusal is on its way, and agy reports on it after.
+        setTimeout(() => { client.failSteer(-32602, 60); emit(runCommand("c1", "npm run build", "completed", 0)); }, 40);
+        setTimeout(() => { emit(msgChunk("Built.")); emit({ sessionUpdate: "usage_update" }); }, 250);
+        return { stopReason: "end_turn" };
+      };
+      return client;
+    },
+  });
+  assert.equal(out.result, "Built.");
+});
+
+test("a steer agy took and then failed fails the delegation", async () => {
+  await assert.rejects(
+    runDelegate({ spec: "do it", workspace: process.cwd(), clientFactory: lateSteerFactory(-32603) }),
+    (err) => { assert.equal(err.reason, "agent-error"); assert.match(err.message, /steer failed/); return true; },
+  );
 });
 
 test("in ask mode a steer carries the same read-only instruction as the prompt", async () => {
