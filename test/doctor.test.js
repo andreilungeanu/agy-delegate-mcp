@@ -15,7 +15,7 @@ import { VERSION } from "../src/version.js";
 import { DEFAULT_MODEL } from "../src/model-options.js";
 
 // Every result this suite produces is parsed against a strict copy of doctorOutputShape, for
-// the reason delegate.test.js does the same: the shape is not declared to hosts, so a field
+// the reason delegate-helpers.js does the same: the shape is not declared to hosts, so a field
 // added to the result but forgotten there would drift undocumented and no test would fail.
 // Each nested object is made strict too, because .strict() does not look inside one.
 const strictOutput = z.object({
