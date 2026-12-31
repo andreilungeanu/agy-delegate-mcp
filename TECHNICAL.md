@@ -153,6 +153,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/server.js` | MCP server (`delegate`, `cancel`, `steer`, `doctor`). |
 | `src/delegate.js` | One delegation lifecycle. |
 | `src/context-blocks.js` | `contextFiles` as prompt blocks. |
+| `src/execution.js` | Tool call counts, and the commands the agent ran. |
 | `src/open-session.js` | Opens or resumes a session, and sets its model, effort and mode. |
 | `src/acp-client.js` | ACP client. |
 | `src/request-router.js` | Permission request routing. |

@@ -11,7 +11,8 @@ import { createRequire, syncBuiltinESMExports } from "node:module";
 import { z } from "zod";
 import { AcpClient, stampSettlement } from "../src/acp-client.js";
 import { isChildAlive } from "../src/proc.js";
-import { runDelegate as rawRunDelegate, readUsage, executionSummary, RECENT_COMMANDS, OLDER_FAILED_COMMANDS } from "../src/delegate.js";
+import { runDelegate as rawRunDelegate, readUsage } from "../src/delegate.js";
+import { executionSummary, RECENT_COMMANDS, OLDER_FAILED_COMMANDS } from "../src/execution.js";
 import { delegateFailureShape, delegateOutputShape } from "./output-shapes.js";
 import { askingClientFactory } from "./fixtures/asking-client.js";
 
