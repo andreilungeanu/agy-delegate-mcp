@@ -4,10 +4,10 @@ import process from "node:process";
 import { readFileSync } from "node:fs";
 import { InMemoryTransport, CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY, PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { stampSettlement } from "../src/acp-client.js";
 import { createChildRegistry } from "../src/proc.js";
 import { runDelegate as realRunDelegate } from "../src/delegate.js";
 import { runDelegateTool, buildServer, delegateInputSchema } from "../src/server.js";
+import { stubClient } from "./fixtures/delegate-helpers.js";
 import { payload, stubClientFactory, ERAS, connectEra } from "./fixtures/server-helpers.js";
 
 for (const [era, versionNegotiation] of ERAS) {
@@ -544,29 +544,18 @@ test("doctor tool passes deep and client info through to runDoctor", async () =>
 });
 
 test("delegate tool returns a plan-mode artifact as plan end-to-end", async () => {
-  const { runDelegate } = await import("../src/delegate.js");
-  const { EventEmitter } = await import("node:events");
   const clientFactory = () => {
-    const acp = new EventEmitter();
-    acp.start = async () => {};
-    acp.initialize = async () => {};
-    acp.newSession = async () => ({ sessionId: "sess-plan" });
-    acp.setConfigOption = async () => {};
-    acp.setMode = async () => {};
+    const acp = stubClient("sess-plan");
     acp.prompt = async () => {
       const rawInput = { ArtifactMetadata: { Summary: "Plan summary" }, Content: "# Plan", Path: "/brain/sess-plan/plan.md" };
       acp.emit("update", { update: { sessionUpdate: "tool_call", toolCallId: "w", name: "write_file", kind: "edit", status: "completed", rawInput } });
       acp.emit("update", { update: { sessionUpdate: "agent_message_chunk", content: { text: "plan written" } } });
       return { stopReason: "end_turn" };
     };
-    acp.sendTaskPrompt = (sid, blocks) => stampSettlement(acp.prompt(sid, blocks));
-    acp.endTurn = () => {};
-    acp.getTranscript = () => "";
-    acp.stop = () => {};
     return acp;
   };
   const server = buildServer({
-    runDelegate: (opts) => runDelegate({ ...opts, clientFactory }),
+    runDelegate: (opts) => realRunDelegate({ ...opts, clientFactory }),
   });
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "plan-e2e", version: "1.0" });
