@@ -2218,12 +2218,12 @@ test("a backgrounded command that outlasts the wait comes back as unfinished-too
   const out = await runDelegate({
     spec: "start the dev server", mode: "agent", workspace: process.cwd(),
     clientFactory: backgroundFactory({}),
-    backgroundWaitMs: 200, backgroundSettleMs: 20, backgroundContinueMs: 2000,
+    backgroundWaitMs: 600, backgroundSettleMs: 20, backgroundContinueMs: 5000,
   });
-  assert.ok(Date.now() - started < 2000);
+  assert.ok(Date.now() - started < 2400);
   assert.equal(out.resultSource, "unfinished-tool");
   assert.match(out.result, /launched and is running/);
-  assert.ok(out.protocolWarnings.some((w) => /still running after the bridge waited/.test(w) && /AGY_DELEGATE_BACKGROUND_WAIT_MS/.test(w)), JSON.stringify(out.protocolWarnings));
+  assert.ok(out.protocolWarnings.some((w) => /still running after the bridge waited [1-9]\d*s /.test(w) && /AGY_DELEGATE_BACKGROUND_WAIT_MS/.test(w)), JSON.stringify(out.protocolWarnings));
 });
 
 // Frames as agy 1.6.7 sends them for a dev server followed by a second command.
