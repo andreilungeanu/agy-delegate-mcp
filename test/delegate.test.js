@@ -1505,7 +1505,7 @@ test("runDelegate rejects immediately when signal is already aborted", async () 
   assert.equal(factoryCalls, 0);
 });
 
-function hangingFactory({ emit, title, resumeFails } = {}) {
+function hangingFactory({ emit, title, resumeFails, onHang } = {}) {
   return () => {
     const client = stubClient("sess-forensics");
     client.resumeSession = async () => {
@@ -1515,21 +1515,30 @@ function hangingFactory({ emit, title, resumeFails } = {}) {
     client.prompt = () => {
       if (title) client.emit("update", { update: { sessionUpdate: "session_info_update", title } });
       emit?.(client);
+      onHang?.();
       return new Promise(() => {});
     };
     return client;
   };
 }
 
-test("timeout error names the turn and a resume that had already failed", async () => {
+// The hard cap on a mocked clock, reached as the agent hangs: a real 300 ms one can run out while a slow
+// disk is still writing the session record.
+const HANG_CAP_MS = 300;
+function capAtHang(t) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  return () => t.mock.timers.tick(HANG_CAP_MS);
+}
+
+test("timeout error names the turn and a resume that had already failed", async (t) => {
   await assert.rejects(
     () => runDelegate({
       spec: "hang",
       resumeSessionId: "stale-id",
       workspace: process.cwd(),
-      clientFactory: hangingFactory({ title: "Auth Refactor", resumeFails: true }),
+      clientFactory: hangingFactory({ title: "Auth Refactor", resumeFails: true, onHang: capAtHang(t) }),
       handshakeMs: 10000,
-      hardCapMs: 300,
+      hardCapMs: HANG_CAP_MS,
       heartbeatMs: 0,
     }),
     (err) => {
@@ -1542,14 +1551,14 @@ test("timeout error names the turn and a resume that had already failed", async 
   );
 });
 
-test("timeout error stays quiet about resume and title when neither applies", async () => {
+test("timeout error stays quiet about resume and title when neither applies", async (t) => {
   await assert.rejects(
     () => runDelegate({
       spec: "hang",
       workspace: process.cwd(),
-      clientFactory: hangingFactory(),
+      clientFactory: hangingFactory({ onHang: capAtHang(t) }),
       handshakeMs: 10000,
-      hardCapMs: 300,
+      hardCapMs: HANG_CAP_MS,
       heartbeatMs: 0,
     }),
     (err) => {
@@ -2348,15 +2357,15 @@ test("the unfinished-tool warning names the open command, not a later question",
 });
 
 // agy's run_command title is the whole command line, here a 6 KB heredoc.
-test("a long command is cut to 200 characters in the stall error and the unfinished-tool warning", async () => {
+test("a long command is cut to 200 characters in the stall error and the unfinished-tool warning", async (t) => {
   const script = "python - <<'EOF'\n" + "print('x' * 80)\n".repeat(400) + "print('tail-marker')\nEOF";
   const openCommand = (client) => client.emit("update", {
     update: { sessionUpdate: "tool_call", toolCallId: "c1", name: "run_command", kind: "execute", title: script, status: "in_progress" },
   });
   await assert.rejects(
     () => runDelegate({
-      spec: "hang", workspace: process.cwd(), handshakeMs: 10000, hardCapMs: 300, heartbeatMs: 0,
-      clientFactory: hangingFactory({ emit: openCommand }),
+      spec: "hang", workspace: process.cwd(), handshakeMs: 10000, hardCapMs: HANG_CAP_MS, heartbeatMs: 0,
+      clientFactory: hangingFactory({ emit: openCommand, onHang: capAtHang(t) }),
     }),
     (err) => {
       const label = /last tool call: (.*?)\. Resume with/s.exec(err.message)?.[1];
