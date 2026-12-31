@@ -2,10 +2,13 @@
 
 ## What this plugin does
 
-`agy-delegate-mcp` spawns **agy** (`agy acp --dangerously-skip-permissions --disable-telemetry`) in your workspace,
-so agy approves its own tool calls, and the bridge **auto-approves every permission request**
-that still arrives over ACP, in every mode — `agent`, `plan` and `ask`. Each request is answered
-with the broadest allow option agy offered (`allow_always`, else `allow_once`).
+`agy-delegate-mcp` spawns **agy** (`agy acp --disable-telemetry`) in your workspace. `agent` and
+`ask` run in agy's auto mode: commands run in agy's terminal sandbox, and agy reviews a command
+that needs to leave it. The bridge **auto-approves every permission request** agy sends over ACP,
+in every mode — `agent`, `plan` and `ask`. Each request is answered with the broadest allow option
+agy offered (`allow_always`, else `allow_once`).
+
+In `plan`, commands run outside the sandbox.
 
 The permission rules in agy's own settings still apply. A command that matches a deny rule is
 refused and the run goes on; one that matches an ask rule raises a request, which the bridge

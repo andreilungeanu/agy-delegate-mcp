@@ -5,7 +5,7 @@ Details for integrators and contributors. For a quick start, see [README.md](REA
 ## Architecture
 
 MCP host (orchestrator) → MCP `delegate` tool → this bridge → **agy** over ACP (stdio JSON-RPC),
-launched as `agy acp --dangerously-skip-permissions --disable-telemetry`.
+launched as `agy acp --disable-telemetry`.
 
 The bridge auto-approves every permission request and returns named fields (`sessionId`, `filesReportedByEditTools`, optional `plan` and `artifacts`) instead of scraping stdout.
 
@@ -70,19 +70,23 @@ not fail the call.
 
 ## ACP behavior (verified against agy 1.5.13–1.6.7)
 
-- **Launch**: `agy acp --dangerously-skip-permissions --disable-telemetry`. agy then approves its own tool calls, except
-  where the permission rules in agy's settings match: a deny rule fails the call and the turn goes
-  on, an ask rule sends `session/request_permission`. The bridge answers a request with the
-  broadest allow option by `kind` (`allow_always`, else `allow_once`); if neither is offered the
-  request is answered `cancelled` rather than selecting a reject.
+- **Launch**: `agy acp --disable-telemetry`. agy sends `session/request_permission` for a call its
+  mode does not clear, or that matches an ask rule in agy's settings; a deny rule fails the call
+  and the turn goes on. The bridge answers a request with the broadest allow option by `kind`
+  (`allow_always`, else `allow_once`); if neither is offered the request is answered `cancelled`
+  rather than selecting a reject.
 - **Model and effort**: `session/set_config_option` with `configId: "model"` and a base id, sent
   only when the session reports a different current model; its reply carries the new model's
   `configOptions`, which are what `effort` is validated against. With no `model` and nothing on
   record for the session, the bridge sends `gemini-helium` (`DEFAULT_MODEL` in
   `src/delegate.js`), or leaves agy's current model, with a warning, when agy does not list it. `effort` goes out as
   `configId: "thought_level"`. The levels on offer differ per model.
-- **Mode**: `session/set_mode` before every prompt — `agent` and `ask` map to `default`, `plan`
+- **Mode**: `session/set_mode` before every prompt — `agent` and `ask` map to `auto`, `plan`
   to `plan`. `ask` also prefixes the prompt with an answer-only instruction; agy has no ask mode.
+- **Sandbox**: in `auto` a command runs in agy's sandbox first and is rerun outside it when it needs
+  to be, which agy reviews. The sandbox has no network by default, so `npm install` first waits out
+  npm's retries. An allow rule such as `read_url(registry.npmjs.org)` in agy's settings lets sandboxed
+  commands reach that host, which removes the wait.
 - **Resume**: `session/resume`, which restores the conversation without replaying it. agy opens a
   resumed session at its default model, thinking level and mode, so all three are compared and
   re-sent; a `model` the caller leaves out is taken from what the bridge recorded for the session
@@ -125,7 +129,7 @@ not fail the call.
 | Variable | Description |
 | -------- | ----------- |
 | `ACP_AGENT_COMMAND` | Override agent launcher command (default `agy`). |
-| `ACP_AGENT_ARGS` | Override agent launcher args (default `acp --dangerously-skip-permissions --disable-telemetry`). |
+| `ACP_AGENT_ARGS` | Override agent launcher args (default `acp --disable-telemetry`). Adding `--dangerously-skip-permissions` turns off agy's sandbox and its reviews. |
 | `AGY_DELEGATE_TRANSCRIPT` | Frames of raw ACP transcript to append to failure messages; unset = none. Contains prompts, tool inputs/outputs and agent messages — use it only when debugging the bridge itself. |
 | `AGY_DELEGATE_HANDSHAKE_MS` | Handshake deadline (default 60 s). |
 | `AGY_DELEGATE_HARD_CAP_MS` | Absolute delegation cap (default 6 h). |
