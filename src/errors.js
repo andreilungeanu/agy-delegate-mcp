@@ -23,3 +23,9 @@ export function makeError(reason, message, { code, method, cause, details } = {}
   if (details !== undefined) err.details = details;
   return err;
 }
+
+// The request and code of an error agy answered with, as " (session/new JSON-RPC -32603)"; else "".
+export function rpcNote(err) {
+  if (err?.reason || typeof err?.code !== "number") return "";
+  return ` (${err.method ? `${err.method} ` : ""}JSON-RPC ${err.code})`;
+}
