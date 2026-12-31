@@ -41,9 +41,10 @@ function progressStream(prefix, onProgress, throttleMs) {
   };
 }
 
-// agy reports a failed model call as a message chunk of its own, then answers end_turn (measured, agy
-// 1.6.7). Both line breaks are part of it, so an answer that quotes one is not taken for it.
-const MODEL_ERROR = /^\n⚠ agent executor error: ([\s\S]+)\n$/;
+// agy reports a failed model call as a message chunk of its own, then answers end_turn; a Google sign-in's
+// used-up quota reads "Individual quota reached. …" (measured, agy 1.6.7). Both line breaks are part of it,
+// so an answer that quotes one is not taken for it.
+const MODEL_ERROR = /^\n⚠ (?:agent executor error: |(?=\S+ quota reached))([\s\S]+)\n$/;
 
 // The single declaration of what a turn accumulates.
 function freshFields() {

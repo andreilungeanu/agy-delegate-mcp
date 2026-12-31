@@ -1034,6 +1034,18 @@ for (const [text, reason] of [
   });
 }
 
+// agy 1.6.7's message on a Google sign-in, verbatim.
+test("a used-up quota on a Google sign-in fails as quota-exceeded, with agy's message and reset time", async () => {
+  const text = "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 57m1s.";
+  await assert.rejects(replayResult([msgChunk(`\n⚠ ${text}\n`)]), (err) => {
+    assert.equal(err.reason, "quota-exceeded");
+    assert.ok(err.message.includes(text), err.message);
+    return true;
+  });
+  const quoted = await replayResult([msgChunk(`agy prints:\n⚠ ${text}\n`)]);
+  assert.match(quoted.result, /^agy prints:/);
+});
+
 test("a model error agy recovers from, or only quotes, does not fail the turn", async () => {
   const recovered = await replayResult([modelError(QUOTA_429), msgChunk("Done.")]);
   assert.match(recovered.result, /Done\.$/);
