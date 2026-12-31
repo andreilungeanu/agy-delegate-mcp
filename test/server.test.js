@@ -923,7 +923,7 @@ test("doctor tool passes deep and client info through to runDoctor", async () =>
     return {
       plugin: { name: "agy-delegate-mcp", version: "test" },
       client: { name: "doctor-test-client", version: "9.9" },
-      agent: { found: true, command: "agy acp --dangerously-skip-permissions", version: "1.5.13" },
+      agent: { found: true, command: "agy acp --disable-telemetry", version: "1.5.13" },
       auth: { status: "unknown" },
       warnings: [],
     };

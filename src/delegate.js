@@ -20,9 +20,9 @@ export const DEFAULT_HANDSHAKE_MS = 60000;
 
 export const DEFAULT_BACKGROUND_WAIT_MS = 10 * 60 * 1000;
 
-// agy has no ask mode: ask runs in default with ASK_PREAMBLE ahead of the spec. default asks before
-// edits and commands; the launch flag and the request router approve them.
-const AGY_MODE = { agent: "default", plan: "plan", ask: "default" };
+// agy has no ask mode: ask runs as agent does, with ASK_PREAMBLE ahead of the spec. auto runs commands
+// in agy's sandbox and reviews those that need to leave it.
+const AGY_MODE = { agent: "auto", plan: "plan", ask: "auto" };
 const ASK_PREAMBLE = "Answer the question below. Do not edit files or run commands that change state.";
 const DEFAULT_HEARTBEAT_MS = 30000;
 

@@ -1826,7 +1826,7 @@ test("runDelegate skips model validation when the session reports no model optio
   assert.equal(out.sessionId, "sess-bare");
 });
 
-for (const [mode, agyMode] of [["agent", "default"], ["plan", "plan"], ["ask", "default"]]) {
+for (const [mode, agyMode] of [["agent", "auto"], ["plan", "plan"], ["ask", "auto"]]) {
   test(`mode ${mode} sets agy mode ${agyMode}`, async () => {
     const calls = [];
     await runDelegate({ spec: "the task", mode, workspace: process.cwd(), clientFactory: modelOptionsFactory(undefined, { calls }) });
