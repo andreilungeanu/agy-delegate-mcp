@@ -40,6 +40,8 @@ matter before relaying them.
   Present both, wait for approval, then resume the session in `agent` mode with
   `resumeSessionId` and a `spec` such as "implement the approved plan" plus any changes.
 - `steer` redirects a turn that is still running. Once the turn has ended, resume instead.
+- agy can end a turn by asking in `result` to confirm a destructive step, such as a force-push.
+  Resume with the confirmation when the user asked for that step; otherwise ask the user.
 
 Parallel runs that write need separate directories; otherwise run them one after another.
 
