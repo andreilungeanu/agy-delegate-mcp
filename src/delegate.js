@@ -1,7 +1,7 @@
 import process from "node:process";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { statSync, realpathSync } from "node:fs";
+import { readFileSync, statSync, realpathSync } from "node:fs";
 // Async: a sync read on the server's one thread stalls every other delegation. The statSync calls
 // below are pre-spawn argument validation and stay sync.
 import { readFile } from "node:fs/promises";
@@ -252,6 +252,13 @@ export function executionSummary(records) {
   return out;
 }
 
+// The plan as it stands on disk: agy can edit it after writing it. Only from agy's own folder for the
+// session, and in one step, so nothing lands between the turn's end and its result.
+function planText({ path: file, inBrain, content }) {
+  if (!inBrain) return content;
+  try { return readFileSync(file, "utf8"); } catch { return content; }
+}
+
 function modelOption(configOptions) {
   return (Array.isArray(configOptions) ? configOptions : []).find((o) => o?.id === "model");
 }
@@ -433,8 +440,7 @@ export async function runDelegate({
     if (up.sessionUpdate === "tool_call" || up.sessionUpdate === "tool_call_update") {
       // An artifact is agy's own file (the plan, in its brain directory), not a workspace edit.
       const input = up.rawInput ?? up.args;
-      const isArtifact = state.recordArtifact(input);
-      state.recordToolCall(up, isArtifact);
+      const isArtifact = state.recordToolCall(up, state.recordArtifact(input, { kind: up.kind, sessionId }));
       if (up.sessionUpdate === "tool_call") {
         state.startTool(up.toolCallId, up.status, up.name ?? up.title);
         const label = String(up.title || up.kind || "tool");
@@ -705,12 +711,13 @@ export async function runDelegate({
     // In plan mode agy's message points at the plan; the artifact's content is the plan. Other
     // artifacts are listed by path and summary.
     const artifacts = [...state.artifacts.values()];
-    const planArtifact = mode === "plan" ? artifacts.at(-1) : undefined;
+    const planArtifact = mode === "plan" ? artifacts.findLast((a) => a.written) ?? artifacts.at(-1) : undefined;
     if (planArtifact) {
+      const detail = planText(planArtifact);
       out.plan = {
         path: planArtifact.path,
         ...(planArtifact.summary !== undefined ? { overview: planArtifact.summary } : {}),
-        ...(planArtifact.content !== undefined ? { detail: planArtifact.content } : {}),
+        ...(detail !== undefined ? { detail } : {}),
       };
     }
     const others = artifacts

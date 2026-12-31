@@ -70,8 +70,8 @@ function freshFields() {
     lastFrameAt: 0,
     // Ids seen terminal, so a stale non-terminal re-send cannot discard a collected final message.
     finishedToolCalls: new Set(),
-    // agy's artifacts (the plan): write_file calls carrying ArtifactMetadata, under
-    // ~/.gemini/antigravity-cli/brain/<sessionId>/. Keyed by path, so a rewrite replaces.
+    // agy's artifacts (the plan): write_file calls carrying ArtifactMetadata, and later edits of
+    // those files, in ~/.gemini/antigravity-cli/brain/<sessionId>/. Keyed by path.
     artifacts: new Map(),
     touched: new Set(),
     // One record per tool call, in first-seen order, for the execution summary: agy re-sends
@@ -219,11 +219,12 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       return !state.sawToolCall || (state.collectingPostToolResult && state.activeToolCalls.size === 0);
     },
 
-    // Merges a frame into its call's record. A fresh tool_call for a finished id is a new call (agy
-    // reusing the id); the finished record keeps its place under a key of its own.
+    // Merges a frame into its call's record, and says whether the call is on an artifact: a later frame
+    // may leave its input out. A fresh tool_call for a finished id is a new call (agy reusing the id);
+    // the finished record keeps its place under a key of its own.
     recordToolCall(up, isArtifact) {
       const id = up?.toolCallId;
-      if (id == null) return;
+      if (id == null) return isArtifact;
       let rec = state.toolCallRecords.get(id);
       if (rec && up.sessionUpdate === "tool_call" && isTerminalToolStatus(rec.status) && !isTerminalToolStatus(up.status)) {
         state.toolCallRecords = new Map([...state.toolCallRecords].map(([k, v]) => [k === id ? Symbol() : k, v]));
@@ -240,14 +241,26 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
         rec.status = up.status;
       }
       state.toolCallRecords.set(id, rec);
+      return rec.artifact === true;
     },
 
-    // The artifact's content arrives whole in rawInput.Content; Path is where agy saved it.
-    recordArtifact(input) {
-      const meta = input?.ArtifactMetadata;
-      if (!meta || typeof meta !== "object" || typeof input.Path !== "string" || !input.Path) return false;
-      state.artifacts.set(input.Path, {
+    // A write's content arrives whole in rawInput.Content; Path is where agy saved it. An edit names
+    // only the file, also when an earlier turn wrote it. Subfolders hold agy's scratch scripts and logs.
+    /** @param {any} input @param {{ kind?: string, sessionId?: string }} [call] */
+    recordArtifact(input, { kind, sessionId } = {}) {
+      if (typeof input?.Path !== "string" || !input.Path) return false;
+      const key = input.Path.replace(/\\/g, "/");
+      const inBrain = !!sessionId && key.split("/").slice(-3, -1).join("/") === `brain/${sessionId}`;
+      const meta = input.ArtifactMetadata;
+      if (!meta || typeof meta !== "object") {
+        if (kind !== "edit" || !inBrain) return false;
+        if (!state.artifacts.has(key)) state.artifacts.set(key, { path: input.Path, inBrain });
+        return true;
+      }
+      state.artifacts.set(key, {
         path: input.Path,
+        inBrain,
+        written: true,
         ...(typeof meta.Summary === "string" ? { summary: meta.Summary } : {}),
         ...(typeof input.Content === "string" ? { content: input.Content } : {}),
       });

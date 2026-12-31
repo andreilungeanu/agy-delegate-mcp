@@ -97,8 +97,9 @@ not fail the call.
   checks `session/list` (one page, without other apps' sessions and `agy -p` runs that were never
   resumed) and starts fresh only for an id agy does not list.
 - **Plan**: in plan mode agy writes the plan with a `write_file` call carrying `ArtifactMetadata`,
-  to `~/.gemini/antigravity-cli/brain/<sessionId>/`. The bridge returns its `Content` as
-  `plan.detail` and keeps artifact paths out of `filesReportedByEditTools`.
+  to `~/.gemini/antigravity-cli/brain/<sessionId>/`, and may edit it there afterwards. The bridge
+  returns the file as `plan.detail`, or the call's `Content` when it cannot read it, and keeps artifact
+  paths out of `filesReportedByEditTools`.
 - **`filesReportedByEditTools`**: built solely from ACP `diff` content blocks on `tool_call` and
   `tool_call_update`; no git inference. agy writes a finished diff's path as `/C:/…` on Windows;
   the bridge strips the slash before resolving it against the workspace.

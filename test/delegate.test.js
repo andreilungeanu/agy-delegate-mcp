@@ -5,7 +5,7 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync, unlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { z } from "zod";
@@ -533,6 +533,81 @@ test("plan mode returns the plan artifact as plan, the message as result, and no
   assert.deepEqual(out.plan, { path: PLAN_PATH, overview: "Add a changelog file", detail: PLAN_CONTENT });
   assert.equal(out.filesReportedByEditTools, undefined, "the artifact is agy's file, not a workspace edit");
   assert.equal(out.artifacts, undefined);
+});
+
+// Frames as agy 1.6.7 sends them for edit_file on a plan: the path, and no ArtifactMetadata.
+function editedPlan(t) {
+  const home = mkdtempSync(path.join(tmpdir(), "agy-plan-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const file = path.join(home, "brain", "sess-replay", "plan.md");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "# Plan, edited");
+  const frame = (status, rawInput) => ({ sessionUpdate: status === "completed" ? "tool_call_update" : "tool_call", toolCallId: rawInput.Content ? "w1" : "e1", kind: "edit", status, rawInput,
+    ...(status === "completed" ? { content: [{ type: "diff", path: "/" + file.split(path.sep).join("/"), newText: "x" }] } : {}) });
+  const write = { ArtifactMetadata: { RequestFeedback: true, Summary: "Add it" }, Content: "# Plan", Path: file };
+  const edit = { Path: file, Target: "# Plan", Replacement: "# Plan, edited" };
+  return { file, writeFrames: [frame("in_progress", write), frame("completed", write)], editFrames: [frame("in_progress", edit), frame("completed", edit)] };
+}
+
+test("plan carries the file as agy left it when agy edits the plan it wrote", async (t) => {
+  const { file, writeFrames, editFrames } = editedPlan(t);
+  const out = await runDelegate({ spec: "plan it", mode: "plan", workspace: process.cwd(), clientFactory: replayFactory([...writeFrames, ...editFrames, msgChunk("Done.")]) });
+  assert.deepEqual(out.plan, { path: file, overview: "Add it", detail: "# Plan, edited" });
+  assert.equal(out.filesReportedByEditTools, undefined);
+});
+
+test("a turn that only edits an earlier turn's plan returns it, and not as an edited file", async (t) => {
+  const { file, editFrames } = editedPlan(t);
+  const run = (mode) => runDelegate({ spec: "revise it", mode, workspace: process.cwd(), clientFactory: replayFactory([...editFrames, msgChunk("Done.")]) });
+  const planned = await run("plan");
+  assert.deepEqual(planned.plan, { path: file, detail: "# Plan, edited" });
+  assert.equal(planned.filesReportedByEditTools, undefined);
+  assert.deepEqual((await run("agent")).artifacts, [{ path: file }]);
+});
+
+test("plan is the file agy wrote as an artifact, not another one it edits beside it", async (t) => {
+  const { file, writeFrames } = editedPlan(t);
+  const notes = path.join(path.dirname(file), "notes.md");
+  writeFileSync(notes, "notes");
+  const edit = { toolCallId: "n1", kind: "edit", rawInput: { Path: notes, Target: "n", Replacement: "N" } };
+  const out = await runDelegate({
+    spec: "plan it", mode: "plan", workspace: process.cwd(),
+    clientFactory: replayFactory([...writeFrames, { sessionUpdate: "tool_call", status: "in_progress", ...edit }, { sessionUpdate: "tool_call_update", status: "completed", ...edit }, msgChunk("Done.")]),
+  });
+  assert.equal(out.plan.path, file);
+  assert.deepEqual(out.artifacts, [{ path: notes }]);
+});
+
+test("a script agy writes in its scratch folder is neither the plan nor an artifact", async (t) => {
+  const { file, writeFrames } = editedPlan(t);
+  const script = path.join(path.dirname(file), "scratch", "check.py");
+  const call = { toolCallId: "s1", kind: "edit", rawInput: { Path: script, Content: "print(1)", Overwrite: true } };
+  const scratch = [
+    { sessionUpdate: "tool_call", status: "in_progress", ...call },
+    { sessionUpdate: "tool_call_update", status: "completed", ...call, content: [{ type: "diff", path: script, newText: "print(1)" }] },
+  ];
+  const run = (frames) => runDelegate({ spec: "plan it", mode: "plan", workspace: process.cwd(), clientFactory: replayFactory([...frames, msgChunk("Done.")]) });
+  const planned = await run([...writeFrames, ...scratch]);
+  assert.equal(planned.plan.path, file);
+  assert.equal(planned.artifacts, undefined);
+  assert.equal(planned.filesReportedByEditTools.length, 1);
+  assert.equal((await run(scratch)).plan, undefined);
+});
+
+test("an artifact outside agy's folder for the session comes back as agy sent it, not off the disk", async (t) => {
+  const { writeFrames } = editedPlan(t);
+  const elsewhere = path.join(mkdtempSync(path.join(tmpdir(), "agy-plan-")), "notes.txt");
+  t.after(() => rmSync(path.dirname(elsewhere), { recursive: true, force: true }));
+  writeFileSync(elsewhere, "someone's notes");
+  const frames = writeFrames.map((f) => ({ ...f, status: f.status === "completed" ? "failed" : f.status, content: undefined, rawInput: { ...f.rawInput, Path: elsewhere } }));
+  const out = await runDelegate({ spec: "plan it", mode: "plan", workspace: process.cwd(), clientFactory: replayFactory([...frames, msgChunk("Done.")]) });
+  assert.equal(out.plan.detail, "# Plan");
+});
+
+test("a finished edit that names no input still counts as the artifact its call opened on", async (t) => {
+  const { editFrames } = editedPlan(t);
+  const out = await runDelegate({ spec: "revise it", mode: "plan", workspace: process.cwd(), clientFactory: replayFactory([editFrames[0], { ...editFrames[1], rawInput: undefined }, msgChunk("Done.")]) });
+  assert.equal(out.filesReportedByEditTools, undefined);
 });
 
 test("agent mode lists an artifact by path and summary, without its content", async () => {

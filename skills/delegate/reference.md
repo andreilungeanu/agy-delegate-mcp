@@ -23,10 +23,10 @@ offers no `xhigh`, for example.
 | `sessionId` | Pass as `resumeSessionId` (or to `cancel` and `steer`). |
 | `resumed` | `true` only when a resume took. Absent after a fresh session or a resume that fell back; `protocolWarnings` says why. |
 | `questions` | agy's open questions when the turn ended on its question tool: `{question, options, multiSelect?, recommended?}[]`. Answer by resuming with the answers in `spec`; you are not limited to the options. A question asked in prose is in `result`. |
-| `plan` | `plan` mode, when agy wrote a plan artifact: `{path, overview?, detail?}`. `detail` is the plan's markdown. |
-| `artifacts` | Other artifacts agy wrote this turn, `{path, summary?}[]`. The content stays in the file. |
+| `plan` | `plan` mode, when agy wrote or edited a plan artifact: `{path, overview?, detail?}`. `detail` is the plan's markdown. |
+| `artifacts` | Other artifacts agy wrote or edited this turn, `{path, summary?}[]`. The content stays in the file. |
 | `filesReportedByEditTools` | Workspace files agy's edit tools reported, relative to `workspace` when inside it. Absent when none did, which does not mean nothing changed: shell edits leave no record. Artifacts are not listed. The git diff is authoritative. |
-| `execution` | `toolCalls`: count per kind (`read`, `edit`, `execute`, …). `commands`: `{command, exitCode?, status?, runs?}`, the last 8, after up to 5 older ones that failed or did not complete; `commandsOmitted` counts the rest. A command run more than once appears once, at its last run; artifact writes are not counted. `status` appears only for a command that did not complete; a failed command still finishes as completed, so `exitCode` is the outcome. |
+| `execution` | `toolCalls`: count per kind (`read`, `edit`, `execute`, …). `commands`: `{command, exitCode?, status?, runs?}`, the last 8, after up to 5 older ones that failed or did not complete; `commandsOmitted` counts the rest. A command run more than once appears once, at its last run; artifact writes and edits are not counted. `status` appears only for a command that did not complete; a failed command still finishes as completed, so `exitCode` is the outcome. |
 | `effectiveModel` | The base model id agy ran, when it differs from `model` and always when `model` was omitted. |
 | `effectiveEffort` | The thinking level agy reported when the prompt went out: `{"thought_level": "high"}`. Absent when unconfirmed; never read absence as a level. |
 | `usage` | Token counts for this turn (`scope: "turn"`): `inputTokens`, `outputTokens`, `cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens`, `totalTokens`. A steered turn sums its replies. Excludes agy's continuation after a command it moved to the background. |
