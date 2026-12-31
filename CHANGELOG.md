@@ -6,6 +6,31 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-31
+
+### Added
+
+- A failure after the session opened carries a second JSON block with what the run had done: files
+  edited, commands, usage and context.
+
+### Changed
+
+- `agent` and `ask` run in agy's auto mode, without `--dangerously-skip-permissions`: commands run in
+  agy's sandbox, which has no network by default, and agy reviews a command that needs to leave it.
+  Where agy offers no auto mode, as on an API key, they run in its default mode.
+- A dev server agy starts as a daemon no longer holds the delegation for up to 10 minutes. It stops
+  when the delegation returns, and a warning names it.
+- The delegate skill covers agy ending a turn to ask for confirmation of a destructive step.
+
+### Fixed
+
+- A failed model call fails the run, as `quota-exceeded` when the quota is used up, else as
+  `agent-error`. agy's error text came back as the answer.
+- `plan` returns the plan as agy last edited it, not as first written.
+- A steer agy refuses after the turn ended no longer fails the run; a warning names it.
+- A finished background delegation no longer keeps its agy client in memory.
+- Under WSL, a Windows `agy.exe` on the PATH is no longer taken for an installed agy.
+
 ## [2.4.0] - 2026-12-25
 
 ### Added
