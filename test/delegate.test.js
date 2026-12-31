@@ -268,6 +268,18 @@ test("a cancel landing after setup's last reply sends no task prompt", async () 
   assert.equal(out.resultSource, "none");
 });
 
+test("a resume cancelled before its prompt says whether the resume took", async () => {
+  const cancelled = (resumeSessionId, listed) => runDelegate({
+    spec: "go on", resumeSessionId, workspace: process.cwd(),
+    onSessionReady: (id, client) => { client.emit("cancelled-in-setup"); },
+    clientFactory: () => Object.assign(stubClient("sess-new"), listed ? {} : { resumeSession: async () => { throw rpcError(-32603, "no such session"); } }),
+  });
+  assert.deepEqual(await cancelled("sess-old", true), { result: "", sessionId: "sess-old", resultSource: "none", stopReason: "cancelled", resumed: true });
+  const fresh = await cancelled("gone", false);
+  assert.equal(fresh.resumed, undefined);
+  assert.deepEqual(fresh.protocolWarnings, ["resuming gone failed, started a fresh session: agy has no session gone"]);
+});
+
 // The held read stands in for a slow disk, with no request in flight on the wire.
 test("a cancel while an attachment is read decides the delegation at once", async () => {
   const fsp = require("node:fs/promises");
@@ -1289,6 +1301,17 @@ test("runDelegate sends an image contextFile inline when the agent accepts image
   }
 });
 
+test("runDelegate skips an image over 5 MB and says so", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "agy-image-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const image = path.join(dir, "big.png");
+  writeFileSync(image, Buffer.alloc(5 * 1024 * 1024 + 1));
+  const track = {};
+  const out = await runDelegate({ spec: "look", workspace: process.cwd(), contextFiles: [image], clientFactory: imageCapableFactory(track) });
+  assert.equal(track.blocks.length, 1);
+  assert.match(out.protocolWarnings.join(" "), /big\.png skipped: 5120KB exceeds the 5MB image limit/);
+});
+
 test("runDelegate skips an unreadable image and continues with the remaining attachments", {
   skip: process.platform !== "win32" && process.getuid?.() === 0 ? "root bypasses file permissions" : false,
 }, async () => {
@@ -1901,6 +1924,21 @@ test("runDelegate rejects an effort the selected model does not offer, before pr
   assert.ok(!calls.some((c) => c[1] === "thought_level"));
 });
 
+for (const [label, configOptions, reason, message] of [
+  ["reports no options", undefined, "effort-options-unavailable", /did not report a usable effort option list/],
+  ["reports none that reads as effort", [{ id: "tone", options: [{ value: "dry" }] }], "invalid-effort", /no option the bridge recognizes as effort\. Advertised: \[\{"id":"tone","values":\["dry"\]\}\]/],
+]) {
+  test(`runDelegate rejects an effort when the model ${label}`, async () => {
+    await assert.rejects(
+      runDelegate({
+        spec: "task", effort: "low", workspace: process.cwd(),
+        clientFactory: () => Object.assign(stubClient(), { setConfigOption: async () => ({ configOptions }) }),
+      }),
+      (err) => { assert.equal(err.reason, reason); assert.match(err.message, message); return true; },
+    );
+  });
+}
+
 test("runDelegate sends no thinking level when effort is omitted", async () => {
   const calls = [];
   await runDelegate({ spec: "task", model: "gemini-3.8-flash", workspace: process.cwd(), clientFactory: modelOptionsFactory(undefined, { calls }) });
@@ -2348,7 +2386,17 @@ test("a quota refusal agy answers a request with fails as quota-exceeded too", a
       spec: "say hi", workspace: process.cwd(),
       clientFactory: () => Object.assign(stubClient(), { newSession: async () => { throw Object.assign(new Error("RESOURCE_EXHAUSTED (code 429)"), { code: -32603 }); } }),
     }),
-    { reason: "quota-exceeded" },
+    (err) => { assert.equal(err.reason, "quota-exceeded"); assert.equal(err.details, undefined, "no session opened, so nothing to report"); return true; },
+  );
+});
+
+test("a failed resume names the session it resumed in details", async () => {
+  await assert.rejects(
+    runDelegate({
+      spec: "go on", resumeSessionId: "sess-old", workspace: process.cwd(),
+      clientFactory: () => Object.assign(stubClient(), { prompt: async () => { throw rpcError(-32603, "boom"); } }),
+    }),
+    (err) => { assert.deepEqual(err.details, { sessionId: "sess-old", resumed: true }); return true; },
   );
 });
 
@@ -2392,21 +2440,71 @@ test("a steer agy rejects leaves the turn's own result, with the rejection in pr
   assert.ok(out.protocolWarnings?.some((w) => /steer was rejected/.test(w) && /steer rejected/.test(w)), JSON.stringify(out.protocolWarnings));
 });
 
-// A stub whose steers fail with the code and delay the test gives.
-function failingSteers(sessionId) {
+// A stub whose steers are answered as the test says.
+function steeredStub(sessionId) {
   const client = stubClient(sessionId);
   const steers = [];
   client.hasSteer = () => steers.length > 0;
   client.takeSteer = () => steers.shift();
-  client.failSteer = (code, ms) => steers.push(stampSettlement(new Promise((_, reject) => {
+  client.queueSteer = (reply) => { client.emit("steer"); steers.push(stampSettlement(reply)); };
+  client.failSteer = (code, ms) => client.queueSteer(new Promise((_, reject) => {
     setTimeout(() => reject(Object.assign(new Error("steer failed"), { code })), ms);
-  })));
+  }));
   return client;
 }
 
+test("what agy did before a steer stays in the result", async () => {
+  const plan = { ArtifactMetadata: { Summary: "Notes" }, Content: "# Notes", Path: path.join(tmpdir(), "brain", "sess-before", "notes.md") };
+  const out = await runDelegate({
+    spec: "do it", workspace: process.cwd(),
+    clientFactory: () => {
+      const client = steeredStub("sess-before");
+      const emit = (...updates) => { for (const update of updates) client.emit("update", { update }); };
+      client.prompt = async () => {
+        emit(
+          { ...toolCall("e1"), kind: "edit" },
+          { ...toolUpdate("e1", "completed"), content: [{ type: "diff", path: path.join(process.cwd(), "a.js"), newText: "x" }] },
+          runCommand("c1", "npm test"), runCommand("c1", "npm test", "completed", 0),
+          startDaemon("d1", "npm run dev"),
+          { ...toolCall("w1", "completed"), kind: "edit", rawInput: plan },
+          { sessionUpdate: "usage_update", used: 15, size: 1000 },
+        );
+        client.queueSteer(new Promise((resolve) => { setTimeout(() => { emit(msgChunk("Redirected.")); resolve({ stopReason: "end_turn" }); }, 20); }));
+        return { stopReason: "end_turn" };
+      };
+      return client;
+    },
+  });
+  assert.equal(out.result, "Redirected.");
+  assert.deepEqual(out.filesReportedByEditTools, ["a.js"]);
+  assert.deepEqual(out.execution.commands.map((c) => c.command), ["npm test", "npm run dev"]);
+  assert.deepEqual(out.artifacts, [{ path: plan.Path, summary: "Notes" }]);
+  assert.deepEqual(out.context, { used: 15, size: 1000 });
+  assert.match(out.protocolWarnings.join(" "), /left a daemon running \(npm run dev\)/);
+});
+
+test("protocolWarnings come in one order: the turn's end, setup, attachments, frames, steers", async () => {
+  const out = await runDelegate({
+    spec: "do it", workspace: process.cwd(), contextFiles: ["missing.md"],
+    clientFactory: () => {
+      const client = steeredStub("sess-order");
+      client.newSession = async () => { client.configOptions = agyOptions("gemini-4-neon", "high", "default", ["gemini-4-neon"]); return { sessionId: "sess-order" }; };
+      client.prompt = async () => {
+        client.failSteer(-32602, 10);
+        for (const update of [startDaemon("d1", "npm run dev"), { ...toolUpdate("e1", "completed"), content: ["bad"] }]) client.emit("update", { update });
+        return { stopReason: "end_turn" };
+      };
+      return client;
+    },
+  });
+  const order = [/without emitting any message/, /left a daemon running/, /not offered on this account/, /contextFile skipped/, /malformed tool content/, /a steer was rejected/];
+  assert.equal(out.protocolWarnings.length, order.length, JSON.stringify(out.protocolWarnings));
+  order.forEach((pattern, i) => assert.match(out.protocolWarnings[i], pattern));
+});
+
 // The steer's reply arrives after the turn settled, as when agy finishes while the steer is on its way.
 const lateSteerFactory = (code) => () => {
-  const client = failingSteers("sess-late");
+  const client = steeredStub("sess-late");
   client.prompt = async () => {
     client.failSteer(code, 30);
     client.emit("update", { update: msgChunk("All done.") });
@@ -2426,7 +2524,7 @@ test("a refused steer does not end the wait for agy's continuation", async () =>
   const out = await runDelegate({
     spec: "build it", workspace: process.cwd(), backgroundWaitMs: 5000, backgroundSettleMs: 50, backgroundContinueMs: 2000,
     clientFactory: () => {
-      const client = failingSteers("sess-cut");
+      const client = steeredStub("sess-cut");
       const emit = (update) => client.emit("update", { update });
       client.prompt = async () => {
         emit(runCommand("c1", "npm run build"));
@@ -2444,7 +2542,12 @@ test("a refused steer does not end the wait for agy's continuation", async () =>
 test("a steer agy took and then failed fails the delegation", async () => {
   await assert.rejects(
     runDelegate({ spec: "do it", workspace: process.cwd(), clientFactory: lateSteerFactory(-32603) }),
-    (err) => { assert.equal(err.reason, "agent-error"); assert.match(err.message, /steer failed/); return true; },
+    (err) => {
+      assert.equal(err.reason, "agent-error");
+      assert.match(err.message, /steer failed/);
+      assert.deepEqual(err.details.usage, { scope: "turn", totalTokens: 5 });
+      return true;
+    },
   );
 });
 

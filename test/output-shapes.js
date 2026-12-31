@@ -44,11 +44,11 @@ export const delegateOutputShape = {
     path: z.string(),
     overview: z.string().optional(),
     detail: z.string().optional(),
-  }).optional(),
+  }).strict().optional(),
   artifacts: z.array(z.object({
     path: z.string(),
     summary: z.string().optional(),
-  })).optional(),
+  }).strict()).optional(),
 };
 
 // The second text block of a failure whose session had opened.
@@ -89,7 +89,7 @@ export const doctorModelsShape = {
     category: z.string().optional(),
     values: z.array(z.string()),
     currentValue: z.string().optional(),
-  })),
+  }).strict()),
 };
 
 export const doctorOutputShape = {
