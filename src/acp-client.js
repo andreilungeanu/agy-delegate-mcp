@@ -123,10 +123,9 @@ export class AcpClient extends EventEmitter {
     }));
   }
 
-  // Kept for the model check and doctor, without a second handshake.
+  // The capabilities say whether agy takes images and closes sessions.
   async initialize() {
     const res = await this._setup("initialize", { protocolVersion: 1, clientInfo: { name: "agy-delegate-mcp", version: VERSION }, clientCapabilities: {} });
-    this.protocolVersion = res?.protocolVersion;
     this.agentCapabilities = res?.agentCapabilities;
     return res;
   }

@@ -428,7 +428,6 @@ test("runDoctor deep:true reports the models and modes the session offers", asyn
   const clientFactory = () => ({
     start: async () => {},
     initialize: async function () {
-      this.protocolVersion = 1;
       this.agentCapabilities = { loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { list: {} } };
     },
     newSession: async function () {

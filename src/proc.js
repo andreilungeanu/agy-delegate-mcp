@@ -10,7 +10,7 @@ export function isChildAlive(child) {
 
 // POSIX only: detached makes the child a process group leader, so treeKill reaches its children.
 // On win32 it would open a separate console, and taskkill /T walks the tree.
-export const DETACHED = process.platform !== "win32";
+const DETACHED = process.platform !== "win32";
 
 // How long taskkill may run, and then how long a stop waits for the exit.
 export const KILL_WAIT_MS = 5000;

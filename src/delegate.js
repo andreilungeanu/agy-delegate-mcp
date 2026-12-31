@@ -16,9 +16,9 @@ import { recallSettings, recordSettings } from "./session-settings.js";
 
 // The model a session runs when the caller sets none and the session has no model on record.
 export const DEFAULT_MODEL = "gemini-helium";
-export const DEFAULT_HANDSHAKE_MS = 60000;
+const DEFAULT_HANDSHAKE_MS = 60000;
 
-export const DEFAULT_BACKGROUND_WAIT_MS = 10 * 60 * 1000;
+const DEFAULT_BACKGROUND_WAIT_MS = 10 * 60 * 1000;
 
 // agy has no ask mode: ask runs as agent does, with ASK_PREAMBLE ahead of the spec. auto runs commands
 // in agy's sandbox and reviews those that need to leave it.
@@ -326,7 +326,7 @@ async function applyEffort(client, sessionId, model, value, modelOptions) {
  *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string,
  *   model?: string, effort?: string,
  *   contextFiles?: string[], clientFactory?: (opts: any) => any,
- *   handshakeMs?: number, hardCapMs?: number, timeoutMs?: number,
+ *   handshakeMs?: number, hardCapMs?: number,
  *   onSessionReady?: (sessionId: string, client: any) => void,
  *   onPromptSent?: (sessionId: string, resumeNote?: string) => void,
  *   onTurnEnd?: () => void,
@@ -339,7 +339,7 @@ async function applyEffort(client, sessionId, model, value, modelOptions) {
 export async function runDelegate({
   spec, mode = "agent", resumeSessionId, workspace,
   model, effort, contextFiles, clientFactory,
-  handshakeMs, hardCapMs, timeoutMs,
+  handshakeMs, hardCapMs,
   onSessionReady, onPromptSent, onTurnEnd, onProgress, progressThrottleMs = 2000,
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
   signal,
@@ -362,7 +362,7 @@ export async function runDelegate({
   const agyMode = AGY_MODE[mode];
   if (!agyMode) throw makeError("invalid-mode", `mode must be agent, plan or ask; got ${JSON.stringify(mode)}.`);
   const promptText = mode === "ask" ? `${ASK_PREAMBLE}\n\n${spec}` : spec;
-  const capMs = hardCapMs ?? timeoutMs ?? envMs("AGY_DELEGATE_HARD_CAP_MS", DEFAULT_HARD_CAP_MS);
+  const capMs = hardCapMs ?? envMs("AGY_DELEGATE_HARD_CAP_MS", DEFAULT_HARD_CAP_MS);
   const shakeMs = handshakeMs ?? envMs("AGY_DELEGATE_HANDSHAKE_MS", DEFAULT_HANDSHAKE_MS);
   const state = makeTurnState({ onProgress, progressThrottleMs });
 
