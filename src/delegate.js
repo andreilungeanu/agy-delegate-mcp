@@ -1,15 +1,11 @@
 import process from "node:process";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { readFileSync, statSync, realpathSync } from "node:fs";
-// Async: a sync read on the server's one thread stalls every other delegation. The statSync calls
-// below are pre-spawn argument validation and stay sync.
-import { readFile } from "node:fs/promises";
+import { readFileSync, statSync } from "node:fs";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
 import { DEFAULT_HARD_CAP_MS, SessionSupervisor } from "./session-supervisor.js";
 import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError } from "./errors.js";
+import { buildContextBlocks } from "./context-blocks.js";
 import { effortSettings, optionsFrom, resolveEffort, allowedValues } from "./model-options.js";
 import { transcriptFrames } from "./jsonrpc.js";
 import { recallSettings, recordSettings } from "./session-settings.js";
@@ -63,80 +59,6 @@ function assertWorkspace(workspace) {
   if (!stat.isDirectory()) {
     throw makeError("invalid-workspace", `workspace ${workspace} is not a directory.`);
   }
-}
-
-const IMAGE_MIME = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-  ".gif": "image/gif", ".webp": "image/webp",
-};
-// Base64 inflates by a third and every byte lands in the prompt, unlike a link.
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-
-// A resource_link passes a path, so the agent spends prompt space only on what it opens; images
-// have no link form and go inline (both measured on agy 1.5.13, links outside the workspace too).
-// Images are gated on the advertised capability, since an agent may drop an unsupported block
-// silently, and every skip is reported.
-async function buildContextBlocks(contextFiles, workspace, client, warnings) {
-  const blocks = [];
-  // A glob plus an explicit path can resolve to one file; sending it twice wastes prompt space.
-  const seen = new Set();
-  // Grouped: a wrong workspace misses every attachment at once. Other skips are reported per entry.
-  const notFound = [];
-  const root = path.resolve(workspace || process.cwd());
-  const identKey = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
-  for (const entry of contextFiles || []) {
-    if (typeof entry !== "string" || !entry.trim()) continue;
-    const abs = path.resolve(workspace || process.cwd(), entry);
-    let canonical;
-    try {
-      canonical = realpathSync(abs);
-    } catch {
-      const missKey = identKey(abs);
-      if (seen.has(missKey)) continue;
-      seen.add(missKey);
-      notFound.push(entry);
-      continue;
-    }
-    const key = identKey(canonical);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    let stat;
-    try {
-      stat = statSync(canonical);
-    } catch {
-      notFound.push(entry);
-      continue;
-    }
-    if (!stat.isFile()) {
-      warnings.push(`contextFile ${entry} skipped: not a file`);
-      continue;
-    }
-    const mimeType = IMAGE_MIME[path.extname(canonical).toLowerCase()];
-    if (mimeType) {
-      if (!client?.agentCapabilities?.promptCapabilities?.image) {
-        warnings.push(`contextFile ${entry} skipped: this agent does not accept image prompts`);
-        continue;
-      }
-      if (stat.size > MAX_IMAGE_BYTES) {
-        warnings.push(`contextFile ${entry} skipped: ${Math.round(stat.size / 1024)}KB exceeds the ${MAX_IMAGE_BYTES / 1024 / 1024}MB image limit`);
-        continue;
-      }
-      try {
-        blocks.push({ type: "image", mimeType, data: (await readFile(canonical)).toString("base64") });
-      } catch (err) {
-        warnings.push(`contextFile ${entry} skipped: could not read image (${err?.code || "read failed"})`);
-      }
-      continue;
-    }
-    blocks.push({ type: "resource_link", uri: pathToFileURL(canonical).href, name: path.basename(canonical) });
-  }
-  if (notFound.length) {
-    warnings.push(
-      `contextFile${notFound.length > 1 ? "s" : ""} skipped: ${notFound.length} not found under ${root}`
-      + ` — ${notFound.join(", ")}`
-    );
-  }
-  return blocks;
 }
 
 // agy answers a resume of an unknown id and a failed read of a real one with the same -32603.

@@ -152,6 +152,7 @@ A non-positive or malformed timeout value falls back to its default.
 | ---- | ------- |
 | `src/server.js` | MCP server (`delegate`, `cancel`, `steer`, `doctor`). |
 | `src/delegate.js` | One delegation lifecycle. |
+| `src/context-blocks.js` | `contextFiles` as prompt blocks. |
 | `src/acp-client.js` | ACP client. |
 | `src/request-router.js` | Permission request routing. |
 | `src/jsonrpc.js` | NDJSON JSON-RPC peer. |
