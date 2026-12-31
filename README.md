@@ -12,7 +12,7 @@
 
 <img src="assets/logo-light.png" alt="Antigravity Delegate logo" width="105" align="left" hspace="15">
 
-Antigravity Delegate is the MCP bridge to **Google Antigravity's CLI agent (`agy`)**. From Claude Code, ChatGPT/Codex, Cursor, Copilot or any MCP client, your agent can ask Gemini for a second opinion, put one question to several models at once, or hand agy a task to plan or build, and get a structured result back from each call.
+Antigravity Delegate is the MCP bridge to **Google Antigravity's CLI agent (`agy`)**. From Claude Code, ChatGPT/Codex, Copilot or any MCP client, your agent can ask Gemini for a second opinion, put one question to several models at once, or hand agy a task to plan or build, and get a structured result back from each call.
 
 <br clear="left">
 
@@ -83,23 +83,6 @@ You need [Node.js 20+](https://nodejs.org/) and the Antigravity CLI (`agy`), sig
 Then ask:
 
 > Delegate to Antigravity: migrate src/api from callbacks to async/await and update the tests, then walk me through what changed.
-
-### Cursor
-
-[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=agy-delegate&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsImFneS1kZWxlZ2F0ZS1tY3AiXX0%3D)
-
-Or add it under **Customize → MCPs** in the sidebar, or in `~/.cursor/mcp.json` (every project) or `.cursor/mcp.json` (this project):
-
-```json
-{
-  "mcpServers": {
-    "agy-delegate": {
-      "command": "npx",
-      "args": ["-y", "agy-delegate-mcp"]
-    }
-  }
-}
-```
 
 ### ChatGPT desktop / Codex
 
