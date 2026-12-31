@@ -1,5 +1,5 @@
 import process from "node:process";
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
 import { DEFAULT_HARD_CAP_MS, SessionSupervisor } from "./session-supervisor.js";
 import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
@@ -7,6 +7,7 @@ import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError, rpcNote } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
 import { executionSummary } from "./execution.js";
+import { buildResult, fmtDuration, isTokenCount, readUsage } from "./result.js";
 import { SESSION_RETRY_MS, configureSession, openSession } from "./open-session.js";
 import { transcriptFrames } from "./jsonrpc.js";
 
@@ -27,11 +28,6 @@ function envMs(name, fallback) {
   if (raw === undefined) return fallback;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : fallback;
-}
-
-function fmtDuration(ms) {
-  const s = Math.round(ms / 1000);
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
 }
 
 // A blank spec still costs a billed turn (agy replies "No prompt content provided").
@@ -59,35 +55,11 @@ function assertWorkspace(workspace) {
   }
 }
 
-const isTokenCount = (v) => Number.isFinite(v) && v >= 0;
-
-// The session/prompt reply's token counts cover that turn alone (measured, agy 1.5.14). Only ACP's
-// numeric fields are kept. A steered turn has one reply per prompt; they are summed.
-const USAGE_FIELDS = ["inputTokens", "outputTokens", "cachedReadTokens", "cachedWriteTokens", "thoughtTokens", "totalTokens"];
-const BREAKDOWN_FIELDS = new Set(["cachedReadTokens", "cachedWriteTokens", "thoughtTokens"]);
-export function readUsage(raws) {
-  const reported = raws.filter((raw) => raw && typeof raw === "object" && USAGE_FIELDS.some((k) => isTokenCount(raw[k])));
-  // The totals count only when every reply that reported usage carried them; summed from some of
-  // them they would understate the turn. A breakdown field a reply left out is zero for it.
-  const fields = USAGE_FIELDS.filter((k) => reported.length && (BREAKDOWN_FIELDS.has(k)
-    ? reported.some((raw) => isTokenCount(raw[k]))
-    : reported.every((raw) => isTokenCount(raw[k]))));
-  if (!fields.length) return undefined;
-  return { scope: "turn", ...Object.fromEntries(fields.map((k) => [k, reported.reduce((sum, raw) => sum + (isTokenCount(raw[k]) ? raw[k] : 0), 0)])) };
-}
-
 // JSON-RPC's invalid request, unknown method and invalid params: agy did not start the prompt.
 const REFUSED = new Set([-32600, -32601, -32602]);
 
 // In agy's message when Google refuses a model call over quota (HTTP 429).
 const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:reached|exceeded|exhausted|limit)|(?:exceeded|exhausted) your (?:current )?quota/i;
-
-// The plan as it stands on disk: agy can edit it after writing it. Only from agy's own folder for the
-// session, and in one step, so nothing lands between the turn's end and its result.
-function planText({ path: file, inBrain, content }) {
-  if (!inBrain) return content;
-  try { return readFileSync(file, "utf8"); } catch { return content; }
-}
 
 /**
  * @param {{
@@ -382,102 +354,14 @@ export async function runDelegate({
     });
     state.thoughts.end();
     state.messages.end();
-    let result = state.text();
-    const finalMessageAvailable = result.length > 0;
-    let resultSource = finalMessageAvailable
-      ? (state.sawToolCall ? "post-tool" : "tool-free-stream")
-      : "none";
-    const protocolWarnings = [];
-    // An open ask_question whose questions were read is reported in questions, not as a warning.
-    const questions = state.openQuestions();
-    const askedOnly = questions.length > 0 && state.backgroundToolCalls().length === 0;
-    if (!finalMessageAvailable && state.activeToolCalls.size > 0) {
-      // Measured cases (agy 1.5.14): a background command still running when the wait ran out, or an
-      // ask_question waiting on the caller.
-      result = state.unfinishedToolText;
-      resultSource = result ? "unfinished-tool" : "none";
-      // The open command if there is one, else the question; not the newest tool.
-      const openId = state.backgroundToolCalls()[0] ?? [...state.activeToolCalls][0];
-      const openLabel = state.toolLabels.get(openId) ?? state.lastToolLabel;
-      // A refusal or output cap is not waited on, so a command can be open with no wait.
-      const cause = !state.backgroundToolCalls().length
-        ? " agy is asking a question (ask_question), which a resume answers."
-        : backgroundWaitRanOut
-          ? ` agy moved it to the background, and it was still running after the bridge waited ${fmtDuration(backgroundWaited)}`
-            + " (AGY_DELEGATE_BACKGROUND_WAIT_MS); it stops when the bridge stops agy."
-          : ` agy ended the turn (${res?.stopReason}) with it still running; it stops when the bridge stops agy.`;
-      if (!askedOnly) {
-        protocolWarnings.push(
-          `the turn ended with a tool call still running (${openLabel ?? "unnamed tool"}).`
-          + cause
-          + (result ? " result is agy's message from while it ran." : " agy sent no message while it ran.")
-        );
-      }
-    } else if (!finalMessageAvailable && state.discardedResult) {
-      result = state.discardedResult;
-      resultSource = "pre-tool-fallback";
-      protocolWarnings.push(
-        "the agent ran a tool after its last message and never spoke again, so no final message closed the turn."
-        + " result carries the last message before that tool call — it may be a preamble rather than the answer."
-      );
-    } else if (!finalMessageAvailable) {
-      protocolWarnings.push("the agent ended the turn without emitting any message; result is empty.");
-    }
-    for (const id of state.daemons) {
-      protocolWarnings.push(`agy left a daemon running (${state.toolLabels.get(id) ?? "unnamed command"}); it stops with agy, when the delegation returns.`);
-    }
-    let stopReason;
-    if (res?.stopReason !== undefined) {
-      if (typeof res.stopReason !== "string") {
-        protocolWarnings.push("stopReason dropped: ACP requires a string stop reason");
-      } else if (res.stopReason !== "end_turn") {
-        // end_turn is the normal case; only other stop reasons are surfaced.
-        stopReason = res.stopReason;
-      }
-    }
-    out = {
-      result,
-      sessionId,
-    };
-    // Absent means nothing reported, not nothing changed: shell edits emit no diff.
-    const filesReported = normalizeAgentReportedFiles([...state.touched], workspace);
-    if (filesReported.length) out.filesReportedByEditTools = filesReported;
-    if (questions.length) out.questions = questions;
-    const execution = executionSummary(state.toolCallRecords);
-    if (execution) out.execution = execution;
-    // resultSource appears only as a caveat; resumed only when a resume took.
-    if (resultSource !== "post-tool" && resultSource !== "tool-free-stream") out.resultSource = resultSource;
-    if (!!resumeSessionId && sessionId === resumeSessionId) out.resumed = true;
-    // Present when the served model differs from the requested one, so whenever model was omitted
-    // and agy reports one.
-    if (servedModel !== undefined && servedModel !== model) out.effectiveModel = servedModel;
-    if (effectiveEffort !== undefined) out.effectiveEffort = effectiveEffort;
-    if (stopReason !== undefined) out.stopReason = stopReason;
-    const usage = readUsage(replies.map((r) => r?.usage));
-    if (usage) out.usage = usage;
-    if (state.contextUsage) out.context = state.contextUsage;
-    // In plan mode agy's message points at the plan; the artifact's content is the plan. Other
-    // artifacts are listed by path and summary.
-    const artifacts = [...state.artifacts.values()];
-    const planArtifact = mode === "plan" ? artifacts.findLast((a) => a.written) ?? artifacts.at(-1) : undefined;
-    if (planArtifact) {
-      const detail = planText(planArtifact);
-      out.plan = {
-        path: planArtifact.path,
-        ...(planArtifact.summary !== undefined ? { overview: planArtifact.summary } : {}),
-        ...(detail !== undefined ? { detail } : {}),
-      };
-    }
-    const others = artifacts
-      .filter((a) => a !== planArtifact)
-      .map((a) => ({ path: a.path, ...(a.summary !== undefined ? { summary: a.summary } : {}) }));
-    if (others.length) out.artifacts = others;
-    if (resumeError) protocolWarnings.push(`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`);
-    protocolWarnings.push(...settingWarnings);
-    protocolWarnings.push(...contextWarnings);
-    protocolWarnings.push(...frameWarnings);
-    protocolWarnings.push(...steerWarnings);
-    if (protocolWarnings.length) out.protocolWarnings = protocolWarnings;
+    const warnings = [];
+    if (resumeError) warnings.push(`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`);
+    warnings.push(...settingWarnings, ...contextWarnings, ...frameWarnings, ...steerWarnings);
+    out = buildResult(res, state, {
+      sessionId, resumed: !!resumeSessionId && sessionId === resumeSessionId,
+      workspace, mode, model, servedModel, effectiveEffort, replies,
+      backgroundWaited, backgroundWaitRanOut, warnings,
+    });
     return out;
   } catch (err) {
     // A cancel before the prompt is the outcome the caller asked for: there was no turn to fail.

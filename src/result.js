@@ -1,0 +1,142 @@
+import { readFileSync } from "node:fs";
+import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
+import { executionSummary } from "./execution.js";
+
+export function fmtDuration(ms) {
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
+}
+
+export const isTokenCount = (v) => Number.isFinite(v) && v >= 0;
+
+// The session/prompt reply's token counts cover that turn alone (measured, agy 1.5.14). Only ACP's
+// numeric fields are kept. A steered turn has one reply per prompt; they are summed.
+const USAGE_FIELDS = ["inputTokens", "outputTokens", "cachedReadTokens", "cachedWriteTokens", "thoughtTokens", "totalTokens"];
+const BREAKDOWN_FIELDS = new Set(["cachedReadTokens", "cachedWriteTokens", "thoughtTokens"]);
+export function readUsage(raws) {
+  const reported = raws.filter((raw) => raw && typeof raw === "object" && USAGE_FIELDS.some((k) => isTokenCount(raw[k])));
+  // The totals count only when every reply that reported usage carried them; summed from some of
+  // them they would understate the turn. A breakdown field a reply left out is zero for it.
+  const fields = USAGE_FIELDS.filter((k) => reported.length && (BREAKDOWN_FIELDS.has(k)
+    ? reported.some((raw) => isTokenCount(raw[k]))
+    : reported.every((raw) => isTokenCount(raw[k]))));
+  if (!fields.length) return undefined;
+  return { scope: "turn", ...Object.fromEntries(fields.map((k) => [k, reported.reduce((sum, raw) => sum + (isTokenCount(raw[k]) ? raw[k] : 0), 0)])) };
+}
+
+// The plan as it stands on disk: agy can edit it after writing it. Only from agy's own folder for the
+// session.
+function planText({ path: file, inBrain, content }) {
+  if (!inBrain) return content;
+  try { return readFileSync(file, "utf8"); } catch { return content; }
+}
+
+// Synchronous, so nothing lands between the turn's end and its result.
+/**
+ * @param {any} turn the prompt reply that ended the turn
+ * @param {ReturnType<typeof import("./turn-state.js").makeTurnState>} state
+ * @param {{
+ *   sessionId: string, resumed: boolean, workspace: string, mode: string, model?: string,
+ *   servedModel?: string, effectiveEffort?: string, replies: any[],
+ *   backgroundWaited?: number, backgroundWaitRanOut: boolean, warnings: string[],
+ * }} opts
+ */
+export function buildResult(turn, state, {
+  sessionId, resumed, workspace, mode, model, servedModel, effectiveEffort, replies,
+  backgroundWaited, backgroundWaitRanOut, warnings,
+}) {
+  let result = state.text();
+  const finalMessageAvailable = result.length > 0;
+  let resultSource = finalMessageAvailable
+    ? (state.sawToolCall ? "post-tool" : "tool-free-stream")
+    : "none";
+  const protocolWarnings = [];
+  // An open ask_question whose questions were read is reported in questions, not as a warning.
+  const questions = state.openQuestions();
+  const askedOnly = questions.length > 0 && state.backgroundToolCalls().length === 0;
+  if (!finalMessageAvailable && state.activeToolCalls.size > 0) {
+    // Measured cases (agy 1.5.14): a background command still running when the wait ran out, or an
+    // ask_question waiting on the caller.
+    result = state.unfinishedToolText;
+    resultSource = result ? "unfinished-tool" : "none";
+    // The open command if there is one, else the question; not the newest tool.
+    const openId = state.backgroundToolCalls()[0] ?? [...state.activeToolCalls][0];
+    const openLabel = state.toolLabels.get(openId) ?? state.lastToolLabel;
+    // A refusal or output cap is not waited on, so a command can be open with no wait.
+    const cause = !state.backgroundToolCalls().length
+      ? " agy is asking a question (ask_question), which a resume answers."
+      : backgroundWaitRanOut
+        ? ` agy moved it to the background, and it was still running after the bridge waited ${fmtDuration(backgroundWaited)}`
+          + " (AGY_DELEGATE_BACKGROUND_WAIT_MS); it stops when the bridge stops agy."
+        : ` agy ended the turn (${turn?.stopReason}) with it still running; it stops when the bridge stops agy.`;
+    if (!askedOnly) {
+      protocolWarnings.push(
+        `the turn ended with a tool call still running (${openLabel ?? "unnamed tool"}).`
+        + cause
+        + (result ? " result is agy's message from while it ran." : " agy sent no message while it ran.")
+      );
+    }
+  } else if (!finalMessageAvailable && state.discardedResult) {
+    result = state.discardedResult;
+    resultSource = "pre-tool-fallback";
+    protocolWarnings.push(
+      "the agent ran a tool after its last message and never spoke again, so no final message closed the turn."
+      + " result carries the last message before that tool call — it may be a preamble rather than the answer."
+    );
+  } else if (!finalMessageAvailable) {
+    protocolWarnings.push("the agent ended the turn without emitting any message; result is empty.");
+  }
+  for (const id of state.daemons) {
+    protocolWarnings.push(`agy left a daemon running (${state.toolLabels.get(id) ?? "unnamed command"}); it stops with agy, when the delegation returns.`);
+  }
+  let stopReason;
+  if (turn?.stopReason !== undefined) {
+    if (typeof turn.stopReason !== "string") {
+      protocolWarnings.push("stopReason dropped: ACP requires a string stop reason");
+    } else if (turn.stopReason !== "end_turn") {
+      // end_turn is the normal case; only other stop reasons are surfaced.
+      stopReason = turn.stopReason;
+    }
+  }
+  /** @type {any} */
+  const out = {
+    result,
+    sessionId,
+  };
+  // Absent means nothing reported, not nothing changed: shell edits emit no diff.
+  const filesReported = normalizeAgentReportedFiles([...state.touched], workspace);
+  if (filesReported.length) out.filesReportedByEditTools = filesReported;
+  if (questions.length) out.questions = questions;
+  const execution = executionSummary(state.toolCallRecords);
+  if (execution) out.execution = execution;
+  // resultSource appears only as a caveat; resumed only when a resume took.
+  if (resultSource !== "post-tool" && resultSource !== "tool-free-stream") out.resultSource = resultSource;
+  if (resumed) out.resumed = true;
+  // Present when the served model differs from the requested one, so whenever model was omitted
+  // and agy reports one.
+  if (servedModel !== undefined && servedModel !== model) out.effectiveModel = servedModel;
+  if (effectiveEffort !== undefined) out.effectiveEffort = effectiveEffort;
+  if (stopReason !== undefined) out.stopReason = stopReason;
+  const usage = readUsage(replies.map((r) => r?.usage));
+  if (usage) out.usage = usage;
+  if (state.contextUsage) out.context = state.contextUsage;
+  // In plan mode agy's message points at the plan; the artifact's content is the plan. Other
+  // artifacts are listed by path and summary.
+  const artifacts = [...state.artifacts.values()];
+  const planArtifact = mode === "plan" ? artifacts.findLast((a) => a.written) ?? artifacts.at(-1) : undefined;
+  if (planArtifact) {
+    const detail = planText(planArtifact);
+    out.plan = {
+      path: planArtifact.path,
+      ...(planArtifact.summary !== undefined ? { overview: planArtifact.summary } : {}),
+      ...(detail !== undefined ? { detail } : {}),
+    };
+  }
+  const others = artifacts
+    .filter((a) => a !== planArtifact)
+    .map((a) => ({ path: a.path, ...(a.summary !== undefined ? { summary: a.summary } : {}) }));
+  if (others.length) out.artifacts = others;
+  protocolWarnings.push(...warnings);
+  if (protocolWarnings.length) out.protocolWarnings = protocolWarnings;
+  return out;
+}
