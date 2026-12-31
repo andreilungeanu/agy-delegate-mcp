@@ -84,8 +84,8 @@ not fail the call.
 - **Mode**: `session/set_mode` before every prompt — `agent` and `ask` map to `auto`, or to
   `default` when the session's modes lack `auto`; `plan` maps to `plan`. `ask` also prefixes the
   prompt with an answer-only instruction; agy has no ask mode.
-- **Sandbox**: in `auto` a command runs in agy's sandbox first and is rerun outside it when it needs
-  to be, which agy reviews. The sandbox has no network by default, so `npm install` first waits out
+- **Sandbox**: in `auto` a command runs in agy's sandbox first. agy may rerun one that failed there
+  outside it, after a review. The sandbox has no network by default, so `npm install` first waits out
   npm's retries. An allow rule such as `read_url(registry.npmjs.org)` in agy's settings lets sandboxed
   commands reach that host, which removes the wait.
 - **Resume**: `session/resume`, which restores the conversation without replaying it. agy opens a
