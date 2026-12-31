@@ -252,6 +252,9 @@ export function executionSummary(records) {
   return out;
 }
 
+// In agy's message when Google refuses a model call over quota (HTTP 429).
+const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:reached|exceeded|exhausted|limit)|(?:exceeded|exhausted) your (?:current )?quota/i;
+
 // The plan as it stands on disk: agy can edit it after writing it. Only from agy's own folder for the
 // session, and in one step, so nothing lands between the turn's end and its result.
 function planText({ path: file, inBrain, content }) {
@@ -426,6 +429,7 @@ export async function runDelegate({
     const up = u?.update || {};
     state.lastFrameAt = Date.now();
     state.usageAfterActivity = up.sessionUpdate === "usage_update";
+    state.noteModelError(up);
     if (up.sessionUpdate === "usage_update" && isTokenCount(up.used) && isTokenCount(up.size) && up.size > 0) {
       state.contextUsage = { used: up.used, size: up.size };
     }
@@ -493,6 +497,7 @@ export async function runDelegate({
       if (client.phase === "cancelled") return "cancelled";
       // A steer redirects the turn; its own prompt reply is what ends it now.
       if (client.hasSteer?.()) return;
+      if (state.modelError) return;
       if (backgroundWaited >= backgroundWaitMs) { backgroundWaitRanOut = true; return; }
       if (state.backgroundToolCalls().length) continue;
       const quietMs = Date.now() - state.lastFrameAt;
@@ -596,7 +601,7 @@ export async function runDelegate({
         for (;;) {
           // Only end_turn leaves a backgrounded command (measured); a refusal or output cap is not
           // waited on.
-          if (turn?.stopReason === "end_turn" && !client.hasSteer?.() && state.backgroundToolCalls().length
+          if (turn?.stopReason === "end_turn" && !state.modelError && !client.hasSteer?.() && state.backgroundToolCalls().length
             && await waitForBackground() === "cancelled") {
             return { ...turn, stopReason: "cancelled", replies };
           }
@@ -624,6 +629,9 @@ export async function runDelegate({
           }
         }
         if (turnError) throw turnError;
+        if (turn?.stopReason === "end_turn" && state.modelError) {
+          throw makeError(QUOTA_ERROR.test(state.modelError) ? "quota-exceeded" : "agent-error", `agy's model call failed: ${state.modelError}`);
+        }
         return { ...turn, replies };
       } finally {
         // Ended in the same tick as the last check above, so no steer lands unread.
@@ -753,7 +761,8 @@ export async function runDelegate({
     // A JSON-RPC code means agy answered with an error: a rejected argument (-32602) or a failure
     // of its own (-32603). -32000 is ACP's auth_required, sent by agy from session/new when signed out.
     const fromAgy = !err?.reason && typeof err?.code === "number";
-    const reason = err?.reason || (err?.code === -32000 ? "not-signed-in" : fromAgy ? "agent-error" : undefined);
+    const reason = err?.reason || (err?.code === -32000 ? "not-signed-in"
+      : fromAgy ? (QUOTA_ERROR.test(err.message) ? "quota-exceeded" : "agent-error") : undefined);
     failure = { cause: err, reason, notes: [] };
     const { notes } = failure;
     if (fromAgy) notes.push(rpcNote(err));

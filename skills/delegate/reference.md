@@ -46,7 +46,8 @@ Errors come back as `delegate failed [<reason>]: …`.
 | `effort-options-unavailable` | No prompt was sent. Retry the named session once with the complete original `spec`; if it repeats, run `doctor` and report it rather than guessing a value. |
 | `not-signed-in` | agy has no stored sign-in. Ask the user to run `agy` once in a terminal and sign in, then retry. |
 | `resume-failed` | agy still lists the session (or its list could not be read) but it could not be resumed; nothing was started. Retry, or omit `resumeSessionId` to start fresh. (A session agy does not list starts fresh with a `protocolWarnings` entry.) |
-| `agent-error` | agy returned a JSON-RPC error. Fix the argument if the message names one. |
+| `quota-exceeded` | The quota for that model is used up. Resume the session with another `model`, or later; `doctor` with `deep: true` shows the quota. |
+| `agent-error` | agy returned a JSON-RPC error, or its model call failed. Fix the argument if the message names one. |
 | `hard-cap` | The 6 h cap elapsed. Resume the id in the message. |
 | `spawn-failed` | agy could not be started. Install the Antigravity CLI and sign in by running `agy` once; `doctor` shows the launcher resolution. |
 | `agent-exit` | The agent process died; stderr is included. Resume once; run `doctor` if it repeats. |

@@ -41,6 +41,10 @@ function progressStream(prefix, onProgress, throttleMs) {
   };
 }
 
+// agy reports a failed model call as a message chunk of its own, then answers end_turn (measured, agy
+// 1.6.7). Both line breaks are part of it, so an answer that quotes one is not taken for it.
+const MODEL_ERROR = /^\n⚠ agent executor error: ([\s\S]+)\n$/;
+
 // The single declaration of what a turn accumulates.
 function freshFields() {
   return {
@@ -79,6 +83,8 @@ function freshFields() {
     toolCallRecords: new Map(),
     // The questions of each ask_question call, normalized, by call id.
     questions: new Map(),
+    // The error agy closed the turn with, when its last message is one.
+    modelError: undefined,
     lastToolLabel: null,
     sessionTitle: undefined,
   };
@@ -97,6 +103,14 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       Object.assign(state, freshFields());
       state.thoughts.reset();
       state.messages.reset();
+    },
+
+    // Later text or a call that starts means agy went on; a blank chunk or a finished call sent again
+    // does not.
+    noteModelError(up) {
+      const text = up.sessionUpdate === "agent_message_chunk" ? String(up.content?.text ?? "") : "";
+      if (text.trim()) state.modelError = MODEL_ERROR.exec(text)?.[1].trim();
+      else if (up.sessionUpdate === "tool_call" && !isTerminalToolStatus(up.status)) state.modelError = undefined;
     },
 
     text() {

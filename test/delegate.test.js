@@ -2248,6 +2248,93 @@ test("an open ask_question is returned at once, not waited for", async () => {
   assert.equal(out.resultSource, "unfinished-tool");
 });
 
+// agy 1.6.7's last message when Google answers 429, 400 or the like, sent as one chunk ahead of end_turn.
+const modelError = (text) => msgChunk(`\n⚠ agent executor error: generating and executing: ${text}\n`);
+const QUOTA_429 = "Error 429, Message: You exceeded your current quota, please check your plan and billing details., Status: RESOURCE_EXHAUSTED, Details: []";
+
+test("a turn agy ends on an exhausted quota fails as quota-exceeded", async () => {
+  const run = runDelegate({
+    spec: "fix it", workspace: process.cwd(),
+    clientFactory: replayFactory([
+      msgChunk("Checking. "),
+      { ...toolCall("e1"), kind: "edit" }, { ...toolUpdate("e1", "completed"), content: [{ type: "diff", path: path.join(process.cwd(), "a.js"), newText: "x" }] },
+      runCommand("c1", "npm test"), runCommand("c1", "npm test", "completed", 1),
+      { sessionUpdate: "usage_update", used: 15, size: 1000 },
+      modelError(QUOTA_429),
+    ]),
+  });
+  await assert.rejects(run, (err) => {
+    assert.equal(err.reason, "quota-exceeded");
+    assert.match(err.message, /You exceeded your current quota/);
+    assert.match(err.message, /Resume with resumeSessionId sess-replay/);
+    return true;
+  });
+});
+
+test("a turn agy ends on any other model error fails as agent-error, without waiting for an open command", async () => {
+  let prompted;
+  await assert.rejects(
+    runDelegate({
+      spec: "say hi", workspace: process.cwd(), backgroundWaitMs: 5000, onPromptSent: () => { prompted = Date.now(); },
+      clientFactory: replayFactory([runCommand("c1", "npm run build"), modelError("Error 400, Message: API key not valid., Status: INVALID_ARGUMENT, Details: []")]),
+    }),
+    (err) => { assert.equal(err.reason, "agent-error"); assert.match(err.message, /API key not valid/); return true; },
+  );
+  assert.ok(Date.now() - prompted < 2000);
+});
+
+test("a model error stands through a blank chunk and a finished call sent again", async () => {
+  const again = { ...runCommand("c1", "npm test", "completed", 0), sessionUpdate: "tool_call" };
+  for (const trailing of [msgChunk(""), again]) {
+    await assert.rejects(replayResult([runCommand("c1", "npm test"), runCommand("c1", "npm test", "completed", 0), modelError(QUOTA_429), trailing]), { reason: "quota-exceeded" });
+  }
+});
+
+test("a model error during the background wait ends it, with another command still open", async () => {
+  let prompted;
+  await assert.rejects(
+    runDelegate({
+      spec: "run both", workspace: process.cwd(), backgroundWaitMs: 5000, onPromptSent: () => { prompted = Date.now(); },
+      clientFactory: () => {
+        const client = replayFactory([runCommand("c1", "npm test"), runCommand("c2", "npm run build")])();
+        setTimeout(() => { for (const update of [runCommand("c1", "npm test", "completed", 0), modelError(QUOTA_429)]) client.emit("update", { update }); }, 100);
+        return client;
+      },
+    }),
+    { reason: "quota-exceeded" },
+  );
+  assert.ok(Date.now() - prompted < 2000);
+});
+
+// The first two are agy's wordings, from an ACP issue report and from its binary.
+for (const [text, reason] of [
+  ["RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 1h1m35s.", "quota-exceeded"],
+  ["You have exhausted your quota on this model.", "quota-exceeded"],
+  ["Error 403, Message: Permission denied on quota project, Status: PERMISSION_DENIED", "agent-error"],
+]) {
+  test(`a model error reading "${text.slice(0, 50)}…" fails as ${reason}`, async () => {
+    await assert.rejects(replayResult([modelError(text)]), { reason });
+  });
+}
+
+test("a model error agy recovers from, or only quotes, does not fail the turn", async () => {
+  const recovered = await replayResult([modelError(QUOTA_429), msgChunk("Done.")]);
+  assert.match(recovered.result, /Done\.$/);
+  await replayResult([modelError(QUOTA_429), runCommand("c1", "npm test"), runCommand("c1", "npm test", "completed", 0)]);
+  const quoted = await replayResult([msgChunk("The log says: "), msgChunk("\n⚠ agent executor error: quota exceeded. Wait an hour.")]);
+  assert.match(quoted.result, /^The log says/);
+});
+
+test("a quota refusal agy answers a request with fails as quota-exceeded too", async () => {
+  await assert.rejects(
+    runDelegate({
+      spec: "say hi", workspace: process.cwd(),
+      clientFactory: () => Object.assign(stubClient(), { newSession: async () => { throw Object.assign(new Error("RESOURCE_EXHAUSTED (code 429)"), { code: -32603 }); } }),
+    }),
+    { reason: "quota-exceeded" },
+  );
+});
+
 // Steering, as agy 1.5.14 did it: a second session/prompt settles the first at once with end_turn,
 // and the redirected turn ends with the second prompt's reply.
 async function steerWhenOpen(getClient, sessionId, text) {
