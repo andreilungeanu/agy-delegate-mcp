@@ -1,5 +1,6 @@
 import { makeError, rpcNote } from "./errors.js";
-import { resolveEffort } from "./model-options.js";
+import { DEFAULT_MODEL, allowedValues, assertKnownModel, configOptionValue, effortSettings, modelOption, optionsFrom, resolveEffort } from "./model-options.js";
+import { recallSettings, recordSettings } from "./session-settings.js";
 
 // agy answers a resume of an unknown id and a failed read of a real one with the same -32603.
 // session/list settles it: only an id missing from it justifies a fresh session.
@@ -51,14 +52,14 @@ export async function openSession(client, resumeSessionId, workspace, retryMs) {
 
 // agy leaves auto out of a session's modes where the machine or the account has none, a session on an API
 // key included. In default it asks before each command, which the request router approves. No list, no check.
-export function offeredMode(sessionModes, mode) {
+function offeredMode(sessionModes, mode) {
   const offered = Array.isArray(sessionModes?.availableModes) ? sessionModes.availableModes : [];
   return mode === "auto" && offered.length > 0 && !offered.some((m) => m?.id === "auto") ? "default" : mode;
 }
 
 // Sent only when the selected model advertises the exact value, so a bad one never reaches a billed
 // prompt. Missing capability data is reported as such, not as a caller error.
-export async function applyEffort(client, sessionId, model, value, modelOptions) {
+async function applyEffort(client, sessionId, model, value, modelOptions) {
   const resolved = resolveEffort(modelOptions, value);
   if (resolved.status === "unavailable") {
     throw makeError(
@@ -83,4 +84,71 @@ export async function applyEffort(client, sessionId, model, value, modelOptions)
     );
   }
   return client.setConfigOption(sessionId, resolved.id, resolved.value);
+}
+
+// Sets the opened session's model, effort and mode, and records the first two for a later resume.
+// isSettled is asked, not passed as a value: a cancel can land while a step is awaited.
+/** @param {any} client @param {{ sessionId: string, resumed: boolean, model?: string, effort?: string, mode: string, isSettled: () => boolean }} opts */
+export async function configureSession(client, { sessionId, resumed, model, effort, mode, isSettled }) {
+  /** @type {string | undefined} */
+  let retiredModel;
+  /** @type {string | undefined} */
+  let retiredEffort;
+  // The options in force, replaced by each config reply. A resumed session opens at agy's
+  // defaults (agy #1460), so model, effort and mode are compared and re-sent every time.
+  let options = client.configOptions;
+  // Only a resume that took inherits: a fallback to a fresh session is a different session.
+  let earlier = resumed ? await recallSettings(sessionId) : undefined;
+  // None for a session this plugin never ran, or last ran past the time a record is kept.
+  const noSettingsRecord = resumed && !earlier && model === undefined;
+  // The default applies only where agy offers it: an account without it runs agy's own default.
+  const offered = allowedValues(modelOption(options));
+  // A record outlives the model it names: agy may have retired it since.
+  if (model === undefined && earlier?.model !== undefined && offered.length > 0 && !offered.includes(earlier.model)) {
+    retiredModel = earlier.model;
+    earlier = undefined;
+  }
+  const defaultUnavailable = model === undefined && earlier?.model === undefined
+    && offered.length > 0 && !offered.includes(DEFAULT_MODEL);
+  const targetModel = model ?? earlier?.model ?? (defaultUnavailable ? configOptionValue(options, "model") : DEFAULT_MODEL);
+  // A remembered effort holds only on the model it was set for: another model may not offer it.
+  let targetEffort = effort ?? (targetModel === earlier?.model ? earlier?.effort : undefined);
+  if (targetModel !== undefined) {
+    assertKnownModel(options, targetModel);
+    if (configOptionValue(options, "model") !== targetModel) {
+      options = optionsFrom(await client.setConfigOption(sessionId, "model", targetModel));
+    }
+  }
+  // Kept across the effort reply, which may carry only the option it changed.
+  const modelBeforeEffort = configOptionValue(options, "model");
+  // As with the model: only a level the caller names is worth failing over.
+  if (effort === undefined && targetEffort !== undefined && resolveEffort(options, targetEffort).status !== "matched") {
+    retiredEffort = targetEffort;
+    targetEffort = undefined;
+  }
+  if (targetEffort !== undefined) {
+    const target = targetModel ?? modelBeforeEffort ?? "the session's model";
+    options = optionsFrom(await applyEffort(client, sessionId, target, targetEffort, options));
+  }
+  const servedModel = configOptionValue(options, "model") ?? modelBeforeEffort;
+  // Saved once agy accepted them, and not by a setup that a cancel left running.
+  if (!isSettled()) await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
+  // What agy reported in force, never the requested value.
+  const effectiveEffort = effortSettings(options);
+  await client.setMode(sessionId, offeredMode(client.sessionModes, mode));
+  /** @type {string[]} */
+  const warnings = [];
+  if (defaultUnavailable) {
+    warnings.push(`${DEFAULT_MODEL}, the default model, is not offered on this account, so agy's default${servedModel ? ` (${servedModel})` : ""} ran. Pass model to choose one.`);
+  }
+  if (retiredModel) {
+    warnings.push(`agy no longer offers ${retiredModel}, the model set earlier on this session, so it ran${servedModel ? ` ${servedModel}` : " the default model"}. Pass model to choose one.`);
+  }
+  if (retiredEffort) {
+    warnings.push(`${servedModel ?? "The model"} no longer offers ${retiredEffort}, the effort set earlier on this session, so it ran at agy's level for the model. Pass effort to choose one.`);
+  }
+  if (noSettingsRecord) {
+    warnings.push(`There is no record of the model set earlier on this session, so it ran the default model${servedModel ? ` (${servedModel})` : ""}. Pass model to choose one.`);
+  }
+  return { servedModel, effectiveEffort, warnings };
 }

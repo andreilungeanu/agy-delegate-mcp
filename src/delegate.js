@@ -6,10 +6,8 @@ import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError, rpcNote } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
-import { SESSION_RETRY_MS, applyEffort, offeredMode, openSession } from "./open-session.js";
-import { DEFAULT_MODEL, allowedValues, assertKnownModel, configOptionValue, effortSettings, modelOption, optionsFrom, resolveEffort } from "./model-options.js";
+import { SESSION_RETRY_MS, configureSession, openSession } from "./open-session.js";
 import { transcriptFrames } from "./jsonrpc.js";
-import { recallSettings, recordSettings } from "./session-settings.js";
 
 const DEFAULT_HANDSHAKE_MS = 60000;
 
@@ -343,12 +341,8 @@ export async function runDelegate({
   // The prompt replies that make up the turn: one, plus one per steer.
   /** @type {any[]} */
   let replies = [];
-  let noSettingsRecord = false;
-  let defaultUnavailable = false;
-  /** @type {string | undefined} */
-  let retiredModel;
-  /** @type {string | undefined} */
-  let retiredEffort;
+  /** @type {string[]} */
+  let settingWarnings = [];
   const contextWarnings = [];
   try {
     const res = await supervisor.supervise(async () => {
@@ -359,48 +353,10 @@ export async function runDelegate({
       resumeError = sess.resumeError;
       supervisor.setSessionId(sessionId);
       onSessionReady?.(sessionId, client);
-      // The options in force, replaced by each config reply. A resumed session opens at agy's
-      // defaults (agy #1460), so model, effort and mode are compared and re-sent every time.
-      let options = client.configOptions;
-      // Only a resume that took inherits: a fallback to a fresh session is a different session.
-      let earlier = resumeSessionId && sessionId === resumeSessionId ? await recallSettings(sessionId) : undefined;
-      // None for a session this plugin never ran, or last ran past the time a record is kept.
-      noSettingsRecord = !!resumeSessionId && sessionId === resumeSessionId && !earlier && model === undefined;
-      // The default applies only where agy offers it: an account without it runs agy's own default.
-      const offered = allowedValues(modelOption(options));
-      // A record outlives the model it names: agy may have retired it since.
-      if (model === undefined && earlier?.model !== undefined && offered.length > 0 && !offered.includes(earlier.model)) {
-        retiredModel = earlier.model;
-        earlier = undefined;
-      }
-      defaultUnavailable = model === undefined && earlier?.model === undefined
-        && offered.length > 0 && !offered.includes(DEFAULT_MODEL);
-      const targetModel = model ?? earlier?.model ?? (defaultUnavailable ? configOptionValue(options, "model") : DEFAULT_MODEL);
-      // A remembered effort holds only on the model it was set for: another model may not offer it.
-      let targetEffort = effort ?? (targetModel === earlier?.model ? earlier?.effort : undefined);
-      if (targetModel !== undefined) {
-        assertKnownModel(options, targetModel);
-        if (configOptionValue(options, "model") !== targetModel) {
-          options = optionsFrom(await client.setConfigOption(sessionId, "model", targetModel));
-        }
-      }
-      // Kept across the effort reply, which may carry only the option it changed.
-      const modelBeforeEffort = configOptionValue(options, "model");
-      // As with the model: only a level the caller names is worth failing over.
-      if (effort === undefined && targetEffort !== undefined && resolveEffort(options, targetEffort).status !== "matched") {
-        retiredEffort = targetEffort;
-        targetEffort = undefined;
-      }
-      if (targetEffort !== undefined) {
-        const target = targetModel ?? modelBeforeEffort ?? "the session's model";
-        options = optionsFrom(await applyEffort(client, sessionId, target, targetEffort, options));
-      }
-      servedModel = configOptionValue(options, "model") ?? modelBeforeEffort;
-      // Saved once agy accepted them, and not by a setup that a cancel left running.
-      if (!supervisor.settled) await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
-      // What agy reported in force, never the requested value.
-      effectiveEffort = effortSettings(options);
-      await client.setMode(sessionId, offeredMode(client.sessionModes, agyMode));
+      ({ servedModel, effectiveEffort, warnings: settingWarnings } = await configureSession(client, {
+        sessionId, resumed: !!resumeSessionId && sessionId === resumeSessionId,
+        model, effort, mode: agyMode, isSettled: () => supervisor.settled,
+      }));
       state.reset();
       supervisor.promptStarted();
       startHeartbeat();
@@ -558,18 +514,7 @@ export async function runDelegate({
       .map((a) => ({ path: a.path, ...(a.summary !== undefined ? { summary: a.summary } : {}) }));
     if (others.length) out.artifacts = others;
     if (resumeError) protocolWarnings.push(`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`);
-    if (defaultUnavailable) {
-      protocolWarnings.push(`${DEFAULT_MODEL}, the default model, is not offered on this account, so agy's default${servedModel ? ` (${servedModel})` : ""} ran. Pass model to choose one.`);
-    }
-    if (retiredModel) {
-      protocolWarnings.push(`agy no longer offers ${retiredModel}, the model set earlier on this session, so it ran${servedModel ? ` ${servedModel}` : " the default model"}. Pass model to choose one.`);
-    }
-    if (retiredEffort) {
-      protocolWarnings.push(`${servedModel ?? "The model"} no longer offers ${retiredEffort}, the effort set earlier on this session, so it ran at agy's level for the model. Pass effort to choose one.`);
-    }
-    if (noSettingsRecord) {
-      protocolWarnings.push(`There is no record of the model set earlier on this session, so it ran the default model${servedModel ? ` (${servedModel})` : ""}. Pass model to choose one.`);
-    }
+    protocolWarnings.push(...settingWarnings);
     protocolWarnings.push(...contextWarnings);
     protocolWarnings.push(...frameWarnings);
     protocolWarnings.push(...steerWarnings);
