@@ -6,7 +6,8 @@ import { deflateSync } from "node:zlib";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
 import { homedir, tmpdir } from "node:os";
 import { AcpClient } from "../src/acp-client.js";
-import { DEFAULT_MODEL, runDelegate } from "../src/delegate.js";
+import { runDelegate } from "../src/delegate.js";
+import { DEFAULT_MODEL } from "../src/model-options.js";
 import { resolveAcpSpawn } from "../src/spawn.js";
 
 // Live agy: opt-in, spends quota. The lowest level keeps a run small.

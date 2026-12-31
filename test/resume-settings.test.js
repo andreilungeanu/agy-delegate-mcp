@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
 import { EventEmitter } from "node:events";
-import { DEFAULT_MODEL as BRIDGE_DEFAULT, runDelegate } from "../src/delegate.js";
+import { runDelegate } from "../src/delegate.js";
+import { DEFAULT_MODEL as BRIDGE_DEFAULT } from "../src/model-options.js";
 import { stampSettlement } from "../src/acp-client.js";
 
 const DEFAULT_MODEL = "gemini-4-neon";

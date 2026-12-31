@@ -80,7 +80,7 @@ not fail the call.
   only when the session reports a different current model; its reply carries the new model's
   `configOptions`, which are what `effort` is validated against. With no `model` and nothing on
   record for the session, the bridge sends `gemini-helium` (`DEFAULT_MODEL` in
-  `src/delegate.js`), or leaves agy's current model, with a warning, when agy does not list it. `effort` goes out as
+  `src/model-options.js`), or leaves agy's current model, with a warning, when agy does not list it. `effort` goes out as
   `configId: "thought_level"`. The levels on offer differ per model.
 - **Mode**: `session/set_mode` before every prompt — `agent` and `ask` map to `auto`, or to
   `default` when the session's modes lack `auto`; `plan` maps to `plan`. `ask` also prefixes the
@@ -163,7 +163,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/session-settings.js` | Records each session's model and effort for a later resume. |
 | `src/usage.js` | Reads the account's quota from `agy usage --json` for `doctor`. |
 | `src/turn-state.js` | Per-turn accumulation, artifacts, and the `reset()` declaration. |
-| `src/model-options.js` | Thinking-level option resolution (`effort`). |
+| `src/model-options.js` | The default model, and the checks of `model` and `effort` against what agy offers. |
 | `src/proc.js` | Liveness check and process kill. |
 | `src/shutdown.js` | Stops every agent, then exits, when the host goes away. |
 | `src/tasks.js` | MCP tasks a `delegate` call is answered with. |

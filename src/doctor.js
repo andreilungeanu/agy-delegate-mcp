@@ -4,8 +4,7 @@ import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
 import { commandExists, launcherCall, resolveAcpSpawn } from "./spawn.js";
 import { children, spawnChild, stopChild } from "./proc.js";
 import { readPackageVersion } from "./version.js";
-import { allowedValues, describeOptions } from "./model-options.js";
-import { DEFAULT_MODEL } from "./delegate.js";
+import { DEFAULT_MODEL, allowedValues, describeOptions } from "./model-options.js";
 import { describeUsage, readAgyUsage } from "./usage.js";
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;

@@ -12,7 +12,7 @@ import { AcpClient } from "../src/acp-client.js";
 import { isChildAlive } from "../src/proc.js";
 import { doctorOutputShape, doctorAgentShape, doctorSessionShape, doctorModelsShape } from "./output-shapes.js";
 import { VERSION } from "../src/version.js";
-import { DEFAULT_MODEL } from "../src/delegate.js";
+import { DEFAULT_MODEL } from "../src/model-options.js";
 
 // Every result this suite produces is parsed against a strict copy of doctorOutputShape, for
 // the reason delegate.test.js does the same: the shape is not declared to hosts, so a field

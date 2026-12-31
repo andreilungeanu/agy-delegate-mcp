@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { DEFAULT_MODEL } from "../src/delegate.js";
+import { DEFAULT_MODEL } from "../src/model-options.js";
 
 const FAKE_AGY = fileURLToPath(new URL("./fixtures/fake-acp.js", import.meta.url));
 const DELEGATE = new URL("../src/delegate.js", import.meta.url).href;

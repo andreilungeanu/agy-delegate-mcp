@@ -1,3 +1,8 @@
+import { makeError } from "./errors.js";
+
+// The model a session runs when the caller sets none and the session has no model on record.
+export const DEFAULT_MODEL = "gemini-helium";
+
 // Config option ids differ per model and are known only once a model is selected.
 
 // ACP marks a thinking-level selector with category "thought_level", as agy does. Categories are
@@ -65,4 +70,24 @@ export function resolveEffort(options, value) {
   const pick = usable.find((o) => allowedValues(o).includes(value));
   if (pick === undefined) return { status: "invalid", accepted };
   return { status: "matched", id: pick.id, value };
+}
+
+export function modelOption(configOptions) {
+  return (Array.isArray(configOptions) ? configOptions : []).find((o) => o?.id === "model");
+}
+
+export function configOptionValue(configOptions, id) {
+  const opt = (Array.isArray(configOptions) ? configOptions : []).find((o) => o?.id === id);
+  return typeof opt?.currentValue === "string" ? opt.currentValue : undefined;
+}
+
+// The model option's values are the accepted base ids (the thinking level is set separately).
+// Checked here because agy's -32602 "Unknown model ID" names none. No list, no check.
+export function assertKnownModel(configOptions, model) {
+  const ids = allowedValues(modelOption(configOptions));
+  if (ids.length === 0 || ids.includes(model)) return;
+  throw makeError(
+    "unknown-model",
+    `Unknown model ${JSON.stringify(model)}. agy offers: ${ids.join(", ")}. Set the thinking level with effort, not a model id suffix.`
+  );
 }

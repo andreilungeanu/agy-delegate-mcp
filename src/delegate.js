@@ -6,12 +6,10 @@ import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
-import { effortSettings, optionsFrom, resolveEffort, allowedValues } from "./model-options.js";
+import { DEFAULT_MODEL, allowedValues, assertKnownModel, configOptionValue, effortSettings, modelOption, optionsFrom, resolveEffort } from "./model-options.js";
 import { transcriptFrames } from "./jsonrpc.js";
 import { recallSettings, recordSettings } from "./session-settings.js";
 
-// The model a session runs when the caller sets none and the session has no model on record.
-export const DEFAULT_MODEL = "gemini-helium";
 const DEFAULT_HANDSHAKE_MS = 60000;
 
 const DEFAULT_BACKGROUND_WAIT_MS = 10 * 60 * 1000;
@@ -187,31 +185,11 @@ function planText({ path: file, inBrain, content }) {
   try { return readFileSync(file, "utf8"); } catch { return content; }
 }
 
-function modelOption(configOptions) {
-  return (Array.isArray(configOptions) ? configOptions : []).find((o) => o?.id === "model");
-}
-
-function configOptionValue(configOptions, id) {
-  const opt = (Array.isArray(configOptions) ? configOptions : []).find((o) => o?.id === id);
-  return typeof opt?.currentValue === "string" ? opt.currentValue : undefined;
-}
-
 // agy leaves auto out of a session's modes where the machine or the account has none, a session on an API
 // key included. In default it asks before each command, which the request router approves. No list, no check.
 function offeredMode(sessionModes, mode) {
   const offered = Array.isArray(sessionModes?.availableModes) ? sessionModes.availableModes : [];
   return mode === "auto" && offered.length > 0 && !offered.some((m) => m?.id === "auto") ? "default" : mode;
-}
-
-// The model option's values are the accepted base ids (the thinking level is set separately).
-// Checked here because agy's -32602 "Unknown model ID" names none. No list, no check.
-function assertKnownModel(configOptions, model) {
-  const ids = allowedValues(modelOption(configOptions));
-  if (ids.length === 0 || ids.includes(model)) return;
-  throw makeError(
-    "unknown-model",
-    `Unknown model ${JSON.stringify(model)}. agy offers: ${ids.join(", ")}. Set the thinking level with effort, not a model id suffix.`
-  );
 }
 
 // Sent only when the selected model advertises the exact value, so a bad one never reaches a billed
