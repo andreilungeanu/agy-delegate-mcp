@@ -4,7 +4,7 @@
 // Extra node flags (e.g. --experimental-test-coverage) pass straight through, and test
 // files named after them (`npm test -- test/proc.test.js`) run in place of the full list.
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,8 @@ if (!named && files.length === 0) {
 
 // An empty home, so the tests' session records stay out of the developer's.
 const home = mkdtempSync(path.join(tmpdir(), "adm-test-home-"));
-const env = { ...process.env, HOME: home, USERPROFILE: home };
+// The live tests hand agy the real home, where its sign-in is.
+const env = { ...process.env, HOME: home, USERPROFILE: home, ACP_E2E_HOME: homedir() };
 const { status, signal } = spawnSync(process.execPath, ["--test", ...args, ...files], { stdio: "inherit", env });
 rmSync(home, { recursive: true, force: true });
 process.exit(signal ? 1 : status ?? 1);

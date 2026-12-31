@@ -4,12 +4,21 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { mkdtemp } from "./fixtures/temp-dir.mjs";
-import { tmpdir } from "node:os";
-import { runDelegate } from "../src/delegate.js";
+import { homedir, tmpdir } from "node:os";
+import { AcpClient } from "../src/acp-client.js";
+import { DEFAULT_MODEL, runDelegate } from "../src/delegate.js";
+import { resolveAcpSpawn } from "../src/spawn.js";
 
-// Live agy: opt-in, spends quota. The cheapest model at its lowest level keeps a run small.
+// Live agy: opt-in, spends quota. The lowest level keeps a run small.
 const RUN = process.env.ACP_E2E === "1";
-const LIVE = { model: "gemini-3.8-flash", effort: "low" };
+
+// Under run-tests.mjs this process has an empty home, where agy is signed out, so agy gets the real one.
+const home = process.env.ACP_E2E_HOME ?? homedir();
+const clientFactory = (opts) => {
+  const spawnSpec = resolveAcpSpawn();
+  return new AcpClient({ ...opts, spawnSpec: { ...spawnSpec, options: { ...spawnSpec.options, env: { ...process.env, HOME: home, USERPROFILE: home } } } });
+};
+const LIVE = { model: DEFAULT_MODEL, effort: "low", clientFactory };
 
 // A solid-colour PNG, built here so the test carries no binary fixture.
 function solidPng(r, g, b, size = 16) {
@@ -95,7 +104,7 @@ test("e2e: contextFiles reach agy as a resource link and an inline image", { ski
 test("e2e: an effort the model does not offer fails before the prompt", { skip: !RUN }, async () => {
   const ws = await mkdtemp(join(tmpdir(), "agy-e2e-effort-"));
   await assert.rejects(
-    runDelegate({ model: "claude-sonnet-5-5", effort: "xhigh", workspace: ws, spec: "Say hi." }),
+    runDelegate({ clientFactory, model: "claude-sonnet-5-5", effort: "xhigh", workspace: ws, spec: "Say hi." }),
     (err) => {
       assert.equal(err.reason, "invalid-effort");
       assert.match(err.message, /Accepted: \[/);
