@@ -113,16 +113,17 @@ export function commandExists(command, env = process.env) {
 }
 
 // The file cmd's lookup lands on, as an absolute path (the spawn may run in another directory), or
-// null: a path as given, a bare name in each PATH entry, each with and without every PATHEXT
-// extension. On win32 a file with no extension never matches: cmd reports it "not recognized"
-// (measured), and npm installs an sh script of that name beside the .cmd.
+// null: a path as given, a bare name in each PATH entry. On win32 each is also tried with every
+// PATHEXT extension, and a file with none never matches: cmd reports it "not recognized" (measured),
+// and npm installs an sh script of that name beside the .cmd.
 function findCommand(command, env) {
   const name = String(command || "").replace(/^["']|["']$/g, "");
   if (!name) return null;
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
   const extKey = Object.keys(env).find((k) => k.toUpperCase() === "PATHEXT");
-  const exts = ["", ...String((extKey && env[extKey]) || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)];
   const win32 = process.platform === "win32";
+  // Windows only: WSL carries Windows' PATH, so agy.exe there would read as an installed agy.
+  const exts = win32 ? ["", ...String((extKey && env[extKey]) || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)] : [""];
   const isFile = (p) => {
     if (win32 && !path.extname(p)) return false;
     try {
