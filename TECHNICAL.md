@@ -164,7 +164,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/agent-reported-files.js` | Path normalization for `filesReportedByEditTools`. |
 | `src/doctor.js` | Diagnostics. |
 | `src/session-settings.js` | Records each session's model and effort for a later resume. |
-| `src/usage.js` | Reads the account's quota from `agy usage --json` for `doctor`. |
+| `src/account.js` | Reads the account's quota from `agy usage --json` for `doctor`. |
 | `src/turn-state.js` | Per-turn accumulation, artifacts, and the `reset()` declaration. |
 | `src/model-options.js` | The default model, and the checks of `model` and `effort` against what agy offers. |
 | `src/proc.js` | Liveness check and process kill. |

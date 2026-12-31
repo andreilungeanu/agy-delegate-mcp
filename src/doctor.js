@@ -5,7 +5,7 @@ import { commandExists, launcherCall, resolveAcpSpawn } from "./spawn.js";
 import { children, spawnChild, stopChild } from "./proc.js";
 import { readPackageVersion } from "./version.js";
 import { DEFAULT_MODEL, allowedValues, describeOptions } from "./model-options.js";
-import { describeUsage, readAgyUsage } from "./usage.js";
+import { describeUsage, readAgyUsage } from "./account.js";
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const VERSION_PROBE_TIMEOUT_MS = 10_000;
