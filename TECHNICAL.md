@@ -61,17 +61,18 @@ workspace and adds:
 | `models.available` | The model ids this account offers — the base ids `delegate`'s `model` takes, from the model config option (`availableModels` carries level suffixes and is only the fallback). |
 | `models.current` | The model a new session opens on; `null` when the agent reported none. |
 | `models.default` / `models.defaultAvailable` | The model a delegation that names none asks for, and whether `available` holds it (`null` when the agent listed no models). |
-| `models.currentModelOptions` | `{ id, name?, category?, values, currentValue? }[]` for `models.current` only — any other model needs a `set_model` this handshake does not send. |
+| `models.currentModelOptions` | `{ id, name?, category?, values, currentValue? }[]` for `models.current` only — any other model needs a model switch this handshake does not send. |
 | `usage` | `agy usage --json`, read once the session opened: `groups`, each `{ name, windows: { window, usedPercent, resetsAt? }[] }`, with a warning from 80% used. `{ ran: false, reason: "unreadable" }` on an agy without the command. |
 
 Fields relayed verbatim from the agent are typed as unknown in the schema on purpose: doctor is
 what you run when the agent is already misbehaving, so an odd value must read as a diagnostic,
 not fail the call.
 
-## ACP behavior (verified against agy 1.5.13–1.5.15)
+## ACP behavior (verified against agy 1.5.13–1.6.7)
 
-- **Launch**: `agy acp --dangerously-skip-permissions --disable-telemetry`. agy then approves its own tool calls and
-  sends no `session/request_permission`. Any request that does arrive is answered with the
+- **Launch**: `agy acp --dangerously-skip-permissions --disable-telemetry`. agy then approves its own tool calls, except
+  where the permission rules in agy's settings match: a deny rule fails the call and the turn goes
+  on, an ask rule sends `session/request_permission`. The bridge answers a request with the
   broadest allow option by `kind` (`allow_always`, else `allow_once`); if neither is offered the
   request is answered `cancelled` rather than selecting a reject.
 - **Model and effort**: `session/set_config_option` with `configId: "model"` and a base id, sent
@@ -88,8 +89,8 @@ not fail the call.
   (the model agy ran when model or effort was last set), and an omitted `effort` likewise unless
   `model` changes. The record is a file per session in `~/.agy-delegate-mcp/sessions`, holding only
   those two values and unused after 90 days without a run, then deleted at a later delegation. agy answers an unknown id and a failed read with the same `-32603`; the bridge
-  checks `session/list` (every session the account has, one page) and starts fresh only for an id agy
-  does not list.
+  checks `session/list` (one page, without other apps' sessions and `agy -p` runs that were never
+  resumed) and starts fresh only for an id agy does not list.
 - **Plan**: in plan mode agy writes the plan with a `write_file` call carrying `ArtifactMetadata`,
   to `~/.gemini/antigravity-cli/brain/<sessionId>/`. The bridge returns its `Content` as
   `plan.detail` and keeps artifact paths out of `filesReportedByEditTools`.

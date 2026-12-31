@@ -7,6 +7,10 @@ so agy approves its own tool calls, and the bridge **auto-approves every permiss
 that still arrives over ACP, in every mode — `agent`, `plan` and `ask`. Each request is answered
 with the broadest allow option agy offered (`allow_always`, else `allow_once`).
 
+The permission rules in agy's own settings still apply. A command that matches a deny rule is
+refused and the run goes on; one that matches an ask rule raises a request, which the bridge
+approves.
+
 `workspace` is the agent's working directory, and a run can reach outside it. `mode` is
 passed to the agent as an instruction, so `plan` and `ask` describe how it behaves rather
 than what it is permitted to do. Delegated tasks can create, modify, or delete files
@@ -21,6 +25,7 @@ is authoritative.
 
 - Point `workspace` at the smallest directory that contains the task (not `$HOME` or `/`).
   It scopes what the agent works on, not what it can reach.
+- To keep delegated runs from using a command, add a deny rule for it in agy (`/permissions`).
 - Review the git diff before committing, after every run — including `plan` and `ask` ones.
 - Run verification (tests, lint) after delegation — the delegate skill asks the orchestrator
   to do this, but automated gates in CI are still your backstop.

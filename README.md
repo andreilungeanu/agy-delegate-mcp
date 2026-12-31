@@ -26,7 +26,7 @@ agy reads the repo and answers in `ask` mode, and your agent sets that answer be
 
 Ask several at once, and your agent sends each the same brief in parallel, compares the answers, and checks the claims that matter:
 
-> Ask Gemini Neon and Gemini Flash whether we should split this service, and tell me where they disagree.
+> Ask Gemini Neon and Gemini Helium whether we should split this service, and tell me where they disagree.
 
 With [Codex Delegate](https://github.com/andreilungeanu/codex-delegate-mcp) or [Grok Delegate](https://github.com/andreilungeanu/grok-delegate-mcp) installed too, the same prompt reaches GPT, Grok or Composer.
 
