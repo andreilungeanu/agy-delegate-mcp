@@ -221,6 +221,8 @@ test("stop() kills the agent's descendants, not only the direct child", async ()
     client.stop();
     await within(exited, 10000, "the agent never exited");
     await until(() => !pidAlive(grandchildPid), 5000, "grandchild survived stop()");
+    // Windows may give the pid to a new process, which the cleanup below would kill.
+    grandchildPid = undefined;
   } finally {
     try { client.child?.kill("SIGKILL"); } catch {}
     if (grandchildPid && pidAlive(grandchildPid)) { try { process.kill(grandchildPid, "SIGKILL"); } catch {} }

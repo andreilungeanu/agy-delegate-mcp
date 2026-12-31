@@ -110,8 +110,9 @@ for (const [era, versionNegotiation] of ERAS) {
 }
 
 // Agents started through realOver. Closing a raw connection kills any still running, so a failed
-// assertion cannot leave a hung agent holding the test process open.
-const agentPids = [];
+// assertion cannot leave a hung agent holding the test process open. Handles, not pids: Windows gives
+// a dead process's pid to a new one within seconds.
+const agents = [];
 
 // A 2026-07-28 host in raw JSON-RPC: the SDK client fails a call answered with a task.
 async function connectRaw(serverOpts) {
@@ -149,7 +150,7 @@ async function connectRaw(serverOpts) {
     close: async () => {
       await clientTransport.close();
       await served.close();
-      for (const pid of agentPids.splice(0)) { try { process.kill(pid, "SIGKILL"); } catch {} }
+      for (const child of agents.splice(0)) child.kill("SIGKILL");
     },
   };
 }
@@ -182,7 +183,7 @@ function realOver(stubFile, extra = {}, pids = [], registry = undefined) {
     clientFactory: (o) => {
       const client = stubClientFactory(stubFile, registry)(o);
       const start = client.start.bind(client);
-      client.start = async () => { const r = await start(); pids.push(client.child.pid); agentPids.push(client.child.pid); return r; };
+      client.start = async () => { const r = await start(); pids.push(client.child.pid); agents.push(client.child); return r; };
       return client;
     },
   });

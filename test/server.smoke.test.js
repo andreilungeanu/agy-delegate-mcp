@@ -30,6 +30,20 @@ const isAlive = (pid) => {
   try { process.kill(pid, 0); return true; } catch { return false; }
 };
 
+/**
+ * The pids still alive after ms. One seen dead stays dead: Windows gives its pid to a new process within
+ * seconds, which a later check would report alive and the cleanup would kill.
+ */
+async function outliving(pids, ms = 3000) {
+  const end = Date.now() + ms;
+  let left = pids.filter(isAlive);
+  while (left.length && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 25));
+    left = left.filter(isAlive);
+  }
+  return left;
+}
+
 // The real server with a doctor call held in its version probe: the launcher writes its pid and
 // never answers --version, nor ACP when started as the agent.
 async function serverInDoctorProbe(t, doctorArgs = {}) {
@@ -145,8 +159,8 @@ test("a host that closes mid-task leaves no agent process behind", { skip: proce
     assert.deepEqual(pids.filter(isAlive), pids, "the agent should be running when the host leaves");
     child.stdin.end();
     await exited;
-    await new Promise((r) => setTimeout(r, 1000));
-    assert.deepEqual(pids.filter(isAlive), [], "the agent and its descendants must be gone");
+    pids = await outliving(pids);
+    assert.deepEqual(pids, [], "the agent and its descendants must be gone");
   } finally {
     child.kill();
     for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch {} }
@@ -176,8 +190,8 @@ test("a host whose stdout pipe breaks mid-task leaves no agent process behind", 
     child.stdin.end();
     const code = await Promise.race([exited, new Promise((r) => setTimeout(() => r("still running"), 20000))]);
     assert.notEqual(code, "still running", "the server outlived its host");
-    await new Promise((r) => setTimeout(r, 1000));
-    assert.deepEqual(pids.filter(isAlive), [], "the agent and its descendants must be gone");
+    pids = await outliving(pids);
+    assert.deepEqual(pids, [], "the agent and its descendants must be gone");
   } finally {
     child.kill();
     for (const pid of pids) { try { process.kill(pid, "SIGKILL"); } catch {} }
