@@ -200,8 +200,7 @@ test("recording stays off until AGY_DELEGATE_TRANSCRIPT asks for it", () => {
   }
 });
 
-// "true" is the most natural value to set, and Number("true") > 0 is false — the flag used to
-// disable exactly what the setter was asking for.
+// "true" is the most natural value to set, and Number("true") > 0 is false.
 test("a non-numeric AGY_DELEGATE_TRANSCRIPT records instead of disabling", () => {
   const prev = process.env.AGY_DELEGATE_TRANSCRIPT;
   process.env.AGY_DELEGATE_TRANSCRIPT = "true";

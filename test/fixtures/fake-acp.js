@@ -166,11 +166,6 @@ rl.on("line", (line) => {
       return reply(m, sessionResult(p.sessionId));
     case "session/list":
       return reply(m, { sessions: [...sessions.keys()].map((sessionId) => ({ sessionId, cwd: sessions.get(sessionId).cwd, title: "t", updatedAt: "2026-11-21T00:00:00Z" })) });
-    case "session/set_model":
-      if (!MODELS[p.modelId]) return fail(m, -32602, `Unknown model ID: ${p.modelId}`);
-      state.model = p.modelId;
-      if (!MODELS[state.model].includes(state.thought)) state.thought = "high";
-      return reply(m, {});
     case "session/set_config_option":
       if (p.configId === "model") {
         if (!MODELS[p.value]) return fail(m, -32602, `Unknown model ID: ${p.value}`);

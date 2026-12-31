@@ -66,7 +66,6 @@ test("client initializes, opens a session, prompts and emits updates", async () 
   const s = await client.newSession(process.cwd());
   assert.equal(s.sessionId, "sess-1");
   assert.equal(client.sessionMeta.antigravity.tier.name, "Google AI Pro");
-  await client.setModel(s.sessionId, "gemini-3.8-flash");
   await client.setConfigOption(s.sessionId, "thought_level", "low");
   await client.setMode(s.sessionId, "accept-edits");
   const res = await client.prompt(s.sessionId, [{ type: "text", text: "do it" }]);

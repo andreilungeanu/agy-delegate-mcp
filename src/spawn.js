@@ -24,8 +24,7 @@ export function splitArgs(raw) {
 }
 
 // --dangerously-skip-permissions makes agy approve its own tool calls. The request router approves
-// any permission request too, but a subagent's command can wait without raising one (agy #1658),
-// which only the flag covers.
+// any permission request too, but a subagent's reaches it only from agy 1.5.16 (agy #1658).
 export const DEFAULT_AGENT_ARGS = Object.freeze(["acp", "--dangerously-skip-permissions", "--disable-telemetry"]);
 
 // shell:true on win32 marks the spec for the Windows launch in spawnChild (spawnArgv): the

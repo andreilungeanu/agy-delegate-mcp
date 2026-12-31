@@ -91,7 +91,7 @@ test("a handshake timeout after session/new hands back the resumable session", a
       workspace: process.cwd(),
       clientFactory: stubFactory("session-then-hang-stub.js"),
       // Long enough that session/new reliably completes (capturing the resumable id) on a slow
-      // CI runner before the stub hangs on set_model; the deadline still fires, just later.
+      // CI runner before the stub hangs on set_config_option; the deadline still fires, just later.
       handshakeMs: 1500,
       hardCapMs: 10000,
     }),

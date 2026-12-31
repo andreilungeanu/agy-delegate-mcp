@@ -44,7 +44,6 @@ function fakeAgy({ freshId, agySessions, effortReplyOmitsModel, sent }) {
       const options = agyOptions(model, level);
       return { configOptions: effortReplyOmitsModel && id === "thought_level" ? options.filter((o) => o.id === id) : options };
     };
-    client.setModel = async () => {};
     client.setMode = async () => {};
     client.prompt = async () => {
       client.emit("update", { update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ok" } } });

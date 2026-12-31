@@ -10,7 +10,6 @@ function handshake(m) {
   if (m.method === "session/new") {
     return out({ jsonrpc: "2.0", id: m.id, result: { sessionId: "sess-escalate", models: { currentModelId: "gemini-4-neon-high" }, configOptions: [] } });
   }
-  if (m.method === "session/set_model") return out({ jsonrpc: "2.0", id: m.id, result: {} });
   if (m.method === "session/set_config_option") return out({ jsonrpc: "2.0", id: m.id, result: {} });
   if (m.method === "session/set_mode") return out({ jsonrpc: "2.0", id: m.id, result: {} });
   return false;

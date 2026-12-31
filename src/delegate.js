@@ -140,8 +140,7 @@ async function buildContextBlocks(contextFiles, workspace, client, warnings) {
 }
 
 // agy answers a resume of an unknown id and a failed read of a real one with the same -32603.
-// session/list settles it: agy lists every session the account has, and only an id missing from it
-// justifies a fresh session.
+// session/list settles it: only an id missing from it justifies a fresh session.
 async function sessionExists(client, sessionId) {
   try {
     const listed = await client.listSessions();

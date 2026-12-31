@@ -11,7 +11,7 @@ on:
         default: ""
 
 jobs:
-  # The full test workflow — every matrix leg, typecheck, the coverage floor, audit and min-deps.
+  # The full test workflow — every matrix leg, typecheck, the coverage floor and audit.
   # A tag push ships only what this passes. Skipped for the dispatch backfill, which fills in
   # release pages for versions already on npm and must not be blocked by a runner that has moved
   # on since they shipped.

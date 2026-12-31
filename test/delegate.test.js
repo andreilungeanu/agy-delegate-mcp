@@ -39,7 +39,6 @@ function stubClient(sessionId = "sess") {
   client.newSession = async () => ({ sessionId });
   client.resumeSession = async () => ({ sessionId });
   client.listSessions = async () => ({ sessions: [] });
-  client.setModel = async () => {};
   client.setConfigOption = async () => {};
   client.setMode = async () => {};
   client.prompt = async () => ({ stopReason: "end_turn" });
@@ -132,8 +131,8 @@ test("a tool_call_update whose content is an object is ignored, not fatal", asyn
   assert.equal(out.filesReportedByEditTools, undefined);
 });
 
-// A stale non-terminal re-send for an already-completed tool call used to restart collection,
-// demoting the collected final message to discardedResult and mislabeling it pre-tool-fallback.
+// A stale non-terminal re-send for a completed tool call must not restart collection, which would
+// demote the final message to discardedResult and label it pre-tool-fallback.
 function staleUpdateFactory() {
   const client = stubClient("sess-stale");
   client.prompt = async () => {
@@ -312,7 +311,7 @@ test("a cancel before the first setup call keeps every setup call off the wire",
     clientFactory: () => tappedFactory((method, _params, send) => { sent.push(method); return send(); }),
   });
   assert.equal(out.stopReason, "cancelled");
-  assert.deepEqual(sent.filter((m) => /^session\/(set_model|set_config_option|set_mode|prompt)$/.test(m)), []);
+  assert.deepEqual(sent.filter((m) => /^session\/(set_config_option|set_mode|prompt)$/.test(m)), []);
 });
 
 // The handshake timeout ends the delegation while initialize is on the wire, and its reply reaches
@@ -964,8 +963,7 @@ test("runDelegate waits for all active tools before collecting final text", asyn
   assert.equal(out.resultSource, undefined);
 });
 
-// This shape used to return "" with stopReason end_turn and no error. The discarded text is
-// as often the whole answer as a preamble, so label it, warn, and return it.
+// The discarded text is as often the whole answer as a preamble, so it is labelled and returned.
 test("runDelegate falls back to the last message when a tool call ends the turn", async () => {
   const out = await replayResult([
     msgChunk("I will make the edit."),
@@ -1323,8 +1321,6 @@ test("runDelegate sends a brief that names a path as written", async () => {
   assert.equal(track.promptText, "fix the bug in missing/brief.md");
 });
 
-// The contract spec-as-path used to break: a brief is the prompt, whatever it looks like. This
-// pins the case the old path detection got wrong — a spec that is itself an existing file name.
 test("runDelegate sends a spec literally even when a file of that name exists", async () => {
   const inlineSpec = "brief.md";
   const specPath = path.join(process.cwd(), inlineSpec);
@@ -1623,8 +1619,7 @@ test("a non-positive hard cap falls back to the default instead of firing instan
 });
 
 test("frames arriving after the prompt settles do not mutate the finished turn", async () => {
-  // A late tool_call_update carrying a diff used to be folded into the result while it was
-  // still being assembled across awaits.
+  // The result is assembled across awaits, so a late diff can land in the middle of it.
   let emitLate;
   const clientFactory = () => {
     const client = stubClient("sess-late");
@@ -1654,9 +1649,6 @@ test("frames arriving after the prompt settles do not mutate the finished turn",
 });
 
 test("a delegation without a workspace is refused before anything is spawned", async () => {
-  // The server's own cwd under npx or a plugin launch is a cache directory or the user's home,
-  // so a defaulted workspace put an auto-approved agent to work on a tree nobody asked about
-  // while every layer reported success.
   let spawned = false;
   const clientFactory = () => { spawned = true; return {}; };
   for (const workspace of [undefined, "", "   "]) {

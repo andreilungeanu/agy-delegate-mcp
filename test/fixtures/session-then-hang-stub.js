@@ -1,4 +1,4 @@
-// Answers initialize and session/new, then hangs on set_model — the window where a
+// Answers initialize and session/new, then hangs on set_config_option — the window where a
 // handshake timeout leaves a live, resumable session behind.
 import readline from "node:readline";
 

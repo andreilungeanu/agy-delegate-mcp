@@ -150,9 +150,8 @@ export class AcpClient extends EventEmitter {
     this._sessions.add(sessionId);
     return res;
   }
-  // agy returns every session the account has, ignoring cwd, in one page.
+  // One page, filtered by cwd when given. agy leaves out other apps' sessions and unresumed -p runs.
   listSessions(params = {}) { return this._setup("session/list", params); }
-  setModel(sessionId, modelId) { return this._setup("session/set_model", { sessionId, modelId }); }
   setConfigOption(sessionId, configId, value) { return this._setup("session/set_config_option", { sessionId, configId, value: String(value) }); } // configId, not optionId; ACP wants a string value
   setMode(sessionId, modeId) { return this._setup("session/set_mode", { sessionId, modeId }); }
   // Every request before the task prompt. A reply that lands once setup ended, at a cancel or a

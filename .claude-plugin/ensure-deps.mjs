@@ -6,10 +6,8 @@ import { execFileSync } from "node:child_process";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
-// Every declared dependency, and the package.json inside each rather than the directory holding
-// it: npm extracts into that directory, so an interrupted unpack leaves it present and empty.
-// Keying off a bare node_modules then skipped the repair on every later session while the server
-// went on failing to import. Reading the list covers a dependency added later for free.
+// Checks for each dependency's package.json, not its directory: an interrupted npm unpack leaves the
+// directory present and empty, and the server then fails to import.
 let complete = false;
 try {
   const { dependencies } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
