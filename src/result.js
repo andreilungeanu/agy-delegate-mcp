@@ -53,7 +53,7 @@ export function sharedFields(state, { sessionId, resumed, workspace, replies }) 
  * @param {ReturnType<typeof import("./turn-state.js").makeTurnState>} state
  * @param {{
  *   sessionId: string, resumed: boolean, workspace: string, mode: string, model?: string,
- *   servedModel?: string, effectiveEffort?: string, replies: any[],
+ *   servedModel?: string, effectiveEffort?: Record<string, string>, replies: any[],
  *   backgroundWaited?: number, backgroundWaitRanOut: boolean, warnings: string[],
  * }} opts
  */
