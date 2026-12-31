@@ -71,7 +71,8 @@ run as an MCP task, the task id works as `resumeSessionId` while this server pro
 agy sends nothing while a shell command runs, so mid-turn silence is normal and is not timed
 out. Only the 60 s setup deadline and the 6 h cap apply. When agy moves a long command to the
 background and ends its turn, the bridge waits up to 10 min for the command to finish and agy to
-report on it, then returns that report.
+report on it, then returns that report. A command agy starts as a daemon, such as a dev server, is not
+waited for: it stops when the delegation returns, and `protocolWarnings` names it.
 
 The first progress notification is `session ready: <sessionId>`, the id `cancel` and `steer`
 take while the turn runs. `cancel` is advisory; call again with `force: true` to kill the

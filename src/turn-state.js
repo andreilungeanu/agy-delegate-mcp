@@ -54,6 +54,9 @@ function freshFields() {
     sawToolCall: false,
     collectingPostToolResult: false,
     activeToolCalls: new Set(),
+    // Commands agy started with IsDaemon (a dev server): they run until agy exits, so they hold
+    // neither the turn nor the final message.
+    daemons: new Set(),
     // Tool name per call id, to tell an ask_question (waits on the caller) from a backgrounded
     // command (finishes by itself).
     toolNames: new Map(),
@@ -116,6 +119,7 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       state.sawToolCall = true;
       state.collectingPostToolResult = false;
       state.resetResult();
+      state.daemons.delete(toolCallId);
       if (toolCallId != null && !isTerminalToolStatus(status)) {
         state.activeToolCalls.add(toolCallId);
         // A fresh tool_call frame for a finished id is the agent reusing it, not history.
@@ -125,8 +129,21 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       if (isTerminalToolStatus(status) && state.activeToolCalls.size === 0) state.collectingPostToolResult = true;
     },
 
+    // Takes a running call out of the turn's way; text sent while it alone ran is part of the result.
+    markDaemon(toolCallId) {
+      if (!state.activeToolCalls.delete(toolCallId)) return;
+      state.daemons.add(toolCallId);
+      if (state.activeToolCalls.size > 0) return;
+      state.collectingPostToolResult = true;
+      if (state.unfinishedToolText) state.appendResult(state.unfinishedToolText);
+    },
+
     updateToolStatus(toolCallId, status) {
       if (!status) return;
+      if (state.daemons.has(toolCallId)) {
+        if (isTerminalToolStatus(status)) { state.daemons.delete(toolCallId); state.finishedToolCalls.add(toolCallId); }
+        return;
+      }
       if (toolCallId != null && !isTerminalToolStatus(status) && state.finishedToolCalls.has(toolCallId)) return;
       if (!state.sawToolCall) {
         state.sawToolCall = true;

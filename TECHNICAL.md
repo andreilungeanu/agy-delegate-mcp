@@ -106,6 +106,8 @@ not fail the call.
   at once with `end_turn`, so the turn ends with the newest steer's reply. A steer reply that fails
   before the turn it targets settles is a refusal (a warning); one that fails after is the turn
   failing.
+- **Daemon**: a command agy starts with `IsDaemon` runs until agy exits, so the bridge does not wait
+  for it as it does for a command agy moved to the background.
 - **Usage**: the `session/prompt` reply carries the turn's token counts (`usage`); `usage_update`
   frames carry the session's context fill (`used`, `size`). A steered turn sums its replies:
   `inputTokens`, `outputTokens` and `totalTokens` appear only when every reply that reported usage

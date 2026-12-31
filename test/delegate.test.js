@@ -2100,6 +2100,64 @@ test("a backgrounded command that outlasts the wait comes back as unfinished-too
   assert.ok(out.protocolWarnings.some((w) => /still running after the bridge waited/.test(w) && /AGY_DELEGATE_BACKGROUND_WAIT_MS/.test(w)), JSON.stringify(out.protocolWarnings));
 });
 
+// Frames as agy 1.6.7 sends them for a dev server followed by a second command.
+const startDaemon = (id, command) => ({ ...runCommand(id, command), rawInput: { CommandLine: command, IsDaemon: true, WaitMsBeforeAsync: 1000 } });
+
+test("a daemon is not waited for: agy's last message is the result, and a warning names the daemon", async () => {
+  let prompted;
+  const out = await runDelegate({
+    spec: "start the dev server", workspace: process.cwd(), onPromptSent: () => { prompted = Date.now(); },
+    clientFactory: replayFactory([
+      startDaemon("d1", "npm run dev"),
+      toolUpdate("d1", "pending"), toolUpdate("d1", "in_progress"),
+      runCommand("c1", "node --version"), runCommand("c1", "node --version", "completed", 0),
+      msgChunk("v24.22.0"),
+    ]),
+    backgroundWaitMs: 5000, backgroundSettleMs: 20, backgroundContinueMs: 5000,
+  });
+  assert.ok(Date.now() - prompted < 2000, "a daemon must not hold the delegation");
+  assert.equal(out.result, "v24.22.0");
+  assert.equal(out.resultSource, undefined);
+  assert.deepEqual(out.execution.commands[0], { command: "npm run dev", status: "in_progress" });
+  assert.match(out.protocolWarnings.join(" "), /left a daemon running \(npm run dev\)/);
+});
+
+test("a daemon named only by a later frame is not waited for either, and keeps the text sent before it", async () => {
+  const out = await runDelegate({
+    spec: "start the dev server", workspace: process.cwd(),
+    clientFactory: replayFactory([
+      { ...toolCall("d1"), kind: "execute" }, msgChunk("Starting. "),
+      { ...startDaemon("d1", "npm run dev"), sessionUpdate: "tool_call_update" }, msgChunk("Ready."),
+    ]),
+  });
+  assert.equal(out.result, "Starting. Ready.");
+  assert.equal(out.resultSource, undefined);
+});
+
+test("a command agy moves to the background is still waited for beside a daemon", async () => {
+  const background = backgroundFactory({ completeAfterMs: 100 });
+  const out = await runDelegate({
+    spec: "start the dev server and ping", workspace: process.cwd(),
+    clientFactory: () => {
+      const client = background();
+      const prompt = client.prompt;
+      client.prompt = async () => { client.emit("update", { update: startDaemon("d1", "npm run dev") }); return prompt(); };
+      return client;
+    },
+    backgroundWaitMs: 5000, backgroundSettleMs: 50, backgroundContinueMs: 2000,
+  });
+  assert.equal(out.result, "Minimum = 0ms, Maximum = 0ms, Average = 0ms");
+});
+
+test("a daemon that ends within the turn leaves agy's message whole and warns of nothing", async () => {
+  const out = await runDelegate({
+    spec: "try the dev server", workspace: process.cwd(),
+    clientFactory: replayFactory([startDaemon("d1", "npm run dev"), msgChunk("It "), runCommand("d1", "npm run dev", "failed"), msgChunk("exits at once.")]),
+  });
+  assert.equal(out.result, "It exits at once.");
+  assert.equal(out.protocolWarnings, undefined);
+});
+
 test("an open ask_question is returned at once, not waited for", async () => {
   const started = Date.now();
   const out = await runDelegate({

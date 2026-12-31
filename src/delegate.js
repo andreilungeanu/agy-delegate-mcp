@@ -335,8 +335,7 @@ export async function runDelegate({
   // to wait for a continuation that never starts once every background call has finished.
   backgroundSettleMs = 2000,
   backgroundContinueMs = 60000,
-  // A backgrounded command that never ends (a dev server) would otherwise hold the delegation to
-  // the hard cap.
+  // A backgrounded command that never ends would otherwise hold the delegation to the hard cap.
   backgroundWaitMs = envMs("AGY_DELEGATE_BACKGROUND_WAIT_MS", DEFAULT_BACKGROUND_WAIT_MS),
 } = {}) {
   // No await between here and the abort listener: addEventListener does not replay a past abort.
@@ -433,7 +432,8 @@ export async function runDelegate({
     }
     if (up.sessionUpdate === "tool_call" || up.sessionUpdate === "tool_call_update") {
       // An artifact is agy's own file (the plan, in its brain directory), not a workspace edit.
-      const isArtifact = state.recordArtifact(up.rawInput ?? up.args);
+      const input = up.rawInput ?? up.args;
+      const isArtifact = state.recordArtifact(input);
       state.recordToolCall(up, isArtifact);
       if (up.sessionUpdate === "tool_call") {
         state.startTool(up.toolCallId, up.status, up.name ?? up.title);
@@ -450,6 +450,7 @@ export async function runDelegate({
       } else {
         state.updateToolStatus(up.toolCallId, up.status);
       }
+      if (input?.IsDaemon === true) state.markDaemon(up.toolCallId);
       // The opening frame's questions win; an update fills them in when it had none.
       if (state.isQuestion(up.toolCallId) && (up.sessionUpdate === "tool_call" || !state.questions.has(up.toolCallId))) {
         state.recordQuestions(up.toolCallId, (up.rawInput ?? up.args)?.questions);
@@ -667,6 +668,9 @@ export async function runDelegate({
       );
     } else if (!finalMessageAvailable) {
       protocolWarnings.push("the agent ended the turn without emitting any message; result is empty.");
+    }
+    for (const id of state.daemons) {
+      protocolWarnings.push(`agy left a daemon running (${state.toolLabels.get(id) ?? "unnamed command"}); it stops with agy, when the delegation returns.`);
     }
     let stopReason;
     if (res?.stopReason !== undefined) {
