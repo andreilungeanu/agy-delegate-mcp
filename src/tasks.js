@@ -61,6 +61,8 @@ export function createTaskStore({ now = Date.now, retainMs = RETAIN_MS } = {}) {
     // blocking call returns.
     /** @param {Task} task @param {{ result?: any, error?: any }} outcome */
     finish(task, outcome) {
+      // The client holds the whole run, and an idle server prunes nothing.
+      task.handle = undefined;
       if (task.status === "working") {
         task.endedAt = task.lastUpdatedAt = now();
         // The last progress line is stale once the run is over; a failure says why instead.
