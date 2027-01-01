@@ -67,6 +67,9 @@ const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:re
 // agy sends a session's images again with every turn, so one Google refuses fails them all (measured, agy 1.6.7).
 const REFUSED_MEDIA = /\bINVALID_MEDIA\b/;
 
+// The same holds for a Claude model's thinking block whose signature the API refuses (measured, agy 1.6.7).
+const REFUSED_THINKING = /Invalid `signature` in `thinking` block/;
+
 /**
  * @param {{
  *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string, additionalDirectories?: string[],
@@ -471,6 +474,8 @@ export async function runDelegate({
     if (resumeError) notes.push(` Note: ${resumeNote()}`);
     if (sessionId && reason === "agent-error" && REFUSED_MEDIA.test(err.message)) {
       notes.push(` Start a new session without that file: ${sessionId} sends it again on every turn.`);
+    } else if (sessionId && reason === "agent-error" && REFUSED_THINKING.test(err.message)) {
+      notes.push(` Start a new session: ${sessionId} sends the refused block again on every turn.`);
     } else if (sessionId) notes.push(` Resume with resumeSessionId ${sessionId}.`);
     if (isTimeout) {
       notes.push(" agy does not stream shell output over ACP, so a long-running command emits"

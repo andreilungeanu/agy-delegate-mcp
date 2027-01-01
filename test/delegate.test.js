@@ -1068,6 +1068,16 @@ test("a session holding an image Google refuses is not offered for a resume", as
   });
 });
 
+test("a session holding a thinking block the API refuses is not offered for a resume", async () => {
+  const refused = "generating and executing: Error 400, Message: messages.1.content.0: Invalid `signature` in `thinking` block, Status: INVALID_ARGUMENT, Details: []";
+  await assert.rejects(replayResult([modelError(refused)]), (err) => {
+    assert.equal(err.reason, "agent-error");
+    assert.match(err.message, /thinking.*Start a new session: sess-replay/);
+    assert.doesNotMatch(err.message, /Resume with|that file/);
+    return true;
+  });
+});
+
 test("a turn that fails after agy's report carries the report in details", async () => {
   await assert.rejects(replayResult([
     stepEnds, runCommand("c1", "npm run build"), msgChunk("Fixed calc.js.", "step-3"), stepEnds,
