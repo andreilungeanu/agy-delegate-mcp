@@ -37,6 +37,8 @@ export function readAgyUsage(spawnSpec, { timeoutMs = USAGE_PROBE_TIMEOUT_MS, si
     };
     const timer = setTimeout(stop, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
+    // A character can be split over two chunks.
+    child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.on("error", () => finish(null));
     child.on("close", (code) => {

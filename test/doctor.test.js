@@ -231,6 +231,18 @@ test("reading the usage does not set off agy's own update", async (t) => {
   assert.deepEqual(await readAgyUsage({ command: launcher, args: ["acp"] }), { off: "true" });
 });
 
+test("a character agy's usage splits over two chunks stays whole", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agy-usage-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const launcher = join(dir, "agy.cjs");
+  writeFileSync(launcher, `
+    const text = Buffer.from('{"command":{"data":{"name":"démo"}}}'), cut = text.indexOf(0xc3) + 1;
+    process.stdout.write(text.subarray(0, cut));
+    setTimeout(() => process.stdout.write(text.subarray(cut)), 200);
+  `);
+  assert.deepEqual(await readAgyUsage({ command: launcher, args: ["acp"] }), { name: "démo" });
+});
+
 test("doctor deep does not trust quota from an agy usage that failed", async () => {
   process.env.STUB_USAGE_EXIT = "1";
   try {
