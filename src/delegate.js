@@ -448,7 +448,8 @@ export async function runDelegate({
     const reason = err?.reason || (err?.code === -32000 ? "not-signed-in"
       : fromAgy ? (QUOTA_ERROR.test(err.message) ? "quota-exceeded" : "agent-error") : undefined);
     failure = { cause: err, reason, notes: [], details: undefined };
-    if (sessionId) failure.details = sharedFields(state, { sessionId, resumed, workspace, replies });
+    const said = state.wholeReplies();
+    if (sessionId) failure.details = { ...(said ? { result: said } : {}), ...sharedFields(state, { sessionId, resumed, workspace, replies }) };
     const { notes } = failure;
     if (fromAgy) notes.push(rpcNote(err));
     if (!err?.reason && err?.code === -32000) notes.push(". agy is not signed in: run agy once in a terminal and sign in, then retry.");

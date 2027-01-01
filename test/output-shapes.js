@@ -68,6 +68,7 @@ export const waitingOutputShape = {
 
 // The second text block of a failure whose session had opened.
 export const delegateFailureShape = {
+  result: z.string().optional(),
   sessionId: delegateOutputShape.sessionId,
   resumed: delegateOutputShape.resumed,
   filesReportedByEditTools: delegateOutputShape.filesReportedByEditTools,

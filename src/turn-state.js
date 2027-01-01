@@ -57,6 +57,9 @@ export const isSubagentCall = (toolCallId, sessionId) => {
   return owner !== undefined && owner.toLowerCase() !== sessionId?.toLowerCase();
 };
 
+/** @param {string[]} replies */
+const joinReplies = (replies) => replies.filter((text) => text.trim()).map((text) => text.replace(/^\n+/, "")).join("\n\n");
+
 // The single declaration of what a turn accumulates.
 function freshFields() {
   return {
@@ -178,8 +181,12 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
 
     // Empty when blank. agy opens every message after the turn's first with two line breaks.
     text() {
-      const last = state.replyEnded ? state.reply : state.resultChunks.join("");
-      return [...state.keptReplies, last].filter((text) => text.trim()).map((text) => text.replace(/^\n+/, "")).join("\n\n");
+      return joinReplies([...state.keptReplies, state.replyEnded ? state.reply : state.resultChunks.join("")]);
+    },
+
+    // Without a message agy was still writing, or one that only announced a call.
+    wholeReplies() {
+      return joinReplies([...state.keptReplies, state.replyEnded ? state.reply : ""]);
     },
 
     resetResult() {

@@ -1058,6 +1058,13 @@ test("a turn agy ends on an exhausted quota fails as quota-exceeded, with what i
   });
 });
 
+test("a turn that fails after agy's report carries the report in details", async () => {
+  await assert.rejects(replayResult([
+    stepEnds, runCommand("c1", "npm run build"), msgChunk("Fixed calc.js.", "step-3"), stepEnds,
+    runCommand("c1", "npm run build", "completed", 0), modelError(QUOTA_429),
+  ]), (err) => { assert.equal(err.reason, "quota-exceeded"); assert.equal(err.details.result, "Fixed calc.js."); return true; });
+});
+
 test("a turn agy ends on any other model error fails as agent-error, without waiting for an open command", async () => {
   let prompted;
   await assert.rejects(
