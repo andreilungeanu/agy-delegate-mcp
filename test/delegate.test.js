@@ -807,6 +807,30 @@ test("runDelegate starts the agent in the workspace, not the server's directory"
   assert.equal(seen[0]?.cwd, workspace);
 });
 
+test("the heartbeat names the newest tool call still running, and none once all have ended", async () => {
+  const doing = async (updates) => {
+    let noteBeat;
+    const beat = new Promise((resolve) => { noteBeat = resolve; });
+    await runDelegate({
+      spec: "do the thing", workspace: process.cwd(), heartbeatMs: 20,
+      onProgress: (m) => { if (m.startsWith("still working")) noteBeat(m); },
+      clientFactory: () => {
+        const client = stubClient();
+        client.prompt = async () => {
+          for (const update of updates) client.emit("update", { update });
+          await beat;
+          return { stopReason: "end_turn" };
+        };
+        return client;
+      },
+    });
+    return /running: (.*)/.exec(await beat)?.[1];
+  };
+  const oneLeft = [runCommand("t1", "npm test"), runCommand("t2", "npm run lint"), toolUpdate("t2", "completed")];
+  assert.equal(await doing(oneLeft), "npm test");
+  assert.equal(await doing([...oneLeft, toolUpdate("t1", "completed")]), undefined);
+});
+
 // A signed-out agy answers session/new with ACP's auth error, captured live on a fresh WSL install:
 // {"code":-32000,"message":"Authentication required"}. It read as a generic agent-error with no
 // way forward.

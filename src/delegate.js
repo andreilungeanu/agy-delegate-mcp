@@ -169,7 +169,8 @@ export async function runDelegate({
         `still working — ${fmtDuration(Date.now() - startedAt)} elapsed`,
         `last agent frame ${fmtDuration(supervisor.msSinceActivity())} ago`,
       ];
-      if (state.lastToolLabel) parts.push(`running: ${state.lastToolLabel}`);
+      const running = state.toolLabels.get([...state.subagentCalls, ...state.activeToolCalls].at(-1));
+      if (running) parts.push(`running: ${running}`);
       try { onProgress?.(parts.join(", ").slice(0, 200)); } catch {}
     }, heartbeatMs);
     heartbeat.unref?.();
