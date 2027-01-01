@@ -80,7 +80,7 @@ export const delegateInputSchema = z.object({
   model: z.string().trim().min(1, "model must be a non-empty string").optional().describe(`Base model id without a level suffix, such as ${DEFAULT_MODEL}, the default for a new session. A resume keeps its model. doctor deep:true lists the ids.`),
   // Open string: a model's levels are known only once it is selected, and are validated then.
   effort: z.string().trim().min(1).optional().describe("agy's thinking level, such as low or high; unrelated to your own. Levels differ per model, and one that is not on offer fails before the prompt."),
-  contextFiles: z.array(z.string()).optional().describe("Files to attach: text as references, images (png/jpg/gif/webp, <5MB) inline. Relative to workspace; absolute paths can be anywhere."),
+  contextFiles: z.array(z.string()).optional().describe("Files to attach: images (png/jpg/gif/webp, <5MB) inline, anything else as references agy opens, PDFs, audio and video included. Relative to workspace; absolute paths can be anywhere."),
 }).strict();
 
 const answerInputSchema = z.object({
@@ -250,7 +250,7 @@ export function buildServer({
     "delegate",
     {
       description:
-        "Ask Antigravity's agy a question or delegate coding work to it; never run the agy CLI yourself. Every permission it requests is auto-approved, in any mode and anywhere on disk. Status waiting means it holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
+        "Ask Antigravity's agy a question or delegate coding work to it; never run the agy CLI yourself. It can also generate images and listen to audio. Every permission it requests is auto-approved, in any mode and anywhere on disk. Status waiting means it holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
       inputSchema: delegateInputSchema,
       title: "Delegate coding task to Antigravity",
       annotations: {
