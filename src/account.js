@@ -15,9 +15,11 @@ const WARN_REMAINING = 0.2;
 export function readAgyUsage(spawnSpec, { timeoutMs = USAGE_PROBE_TIMEOUT_MS, signal, registry = children } = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   const { command, args } = launcherCall(spawnSpec, ["usage", "--json"]);
+  // Unlike `agy acp`, this command starts agy's own update in the background (measured, agy 1.6.7).
+  const env = { AGY_CLI_DISABLE_AUTO_UPDATE: "true", ...(spawnSpec.options?.env ?? process.env) };
   let child;
   try {
-    child = spawnChild(command, args, spawnSpec.options, { stdio: ["ignore", "pipe", "ignore"] }, registry);
+    child = spawnChild(command, args, { ...spawnSpec.options, env }, { stdio: ["ignore", "pipe", "ignore"] }, registry);
   } catch {
     return Promise.resolve(null);
   }

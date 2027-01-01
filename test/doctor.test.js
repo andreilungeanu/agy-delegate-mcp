@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { createServer } from "node:http";
+import { readAgyUsage } from "../src/account.js";
 import { runDoctor as rawRunDoctor, readLatestAgyVersion } from "../src/doctor.js";
 import { AcpClient } from "../src/acp-client.js";
 import { isChildAlive } from "../src/proc.js";
@@ -220,6 +221,14 @@ test("doctor deep warns from exactly 80% used, and says 100% only when nothing i
   assert.deepEqual(out.warnings, ["agy's 5h usage for Gemini Models is at 99%."]);
   const at = await doctorWithUsage(agyUsage(bucket("weekly", 0.2)));
   assert.deepEqual(at.warnings, ["agy's 7d usage for Gemini Models is at 80%."]);
+});
+
+test("reading the usage does not set off agy's own update", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "agy-usage-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const launcher = join(dir, "agy.cjs");
+  writeFileSync(launcher, "console.log(JSON.stringify({ command: { data: { off: process.env.AGY_CLI_DISABLE_AUTO_UPDATE } } }))");
+  assert.deepEqual(await readAgyUsage({ command: launcher, args: ["acp"] }), { off: "true" });
 });
 
 test("doctor deep does not trust quota from an agy usage that failed", async () => {
