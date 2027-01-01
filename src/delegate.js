@@ -452,7 +452,7 @@ export async function runDelegate({
       return out;
     }
     // A JSON-RPC code means agy answered with an error: a rejected argument (-32602) or a failure
-    // of its own (-32603). -32000 is ACP's auth_required, sent by agy from session/new when signed out.
+    // of its own (-32603). -32000 is ACP's auth_required, agy's answer to opening a session when signed out.
     const fromAgy = !err?.reason && typeof err?.code === "number";
     const reason = err?.reason || (err?.code === -32000 ? "not-signed-in"
       : fromAgy ? (QUOTA_ERROR.test(err.message) ? "quota-exceeded" : "agent-error") : undefined);

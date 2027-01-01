@@ -36,6 +36,8 @@ export async function openSession(client, resumeSessionId, workspace, retryMs) {
     await client.resumeSession(resumeSessionId, workspace);
     return { sessionId: resumeSessionId };
   } catch (err) {
+    // Signed out: nothing is wrong with the session.
+    if (err?.code === -32000) throw err;
     if ((await sessionExists(client, resumeSessionId)) !== false) {
       throw makeError(
         "resume-failed",

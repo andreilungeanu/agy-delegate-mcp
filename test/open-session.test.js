@@ -280,6 +280,20 @@ for (const [label, listSessions] of [
   });
 }
 
+test("a resume while agy is signed out fails as not-signed-in, not as a broken session", async () => {
+  const clientFactory = () => {
+    const client = stubClient();
+    client.resumeSession = client.listSessions = async () => { throw rpcError(-32000, "Authentication required"); };
+    return client;
+  };
+  await assert.rejects(runDelegate({ spec: "task", resumeSessionId: "old-id", workspace: process.cwd(), clientFactory }), (err) => {
+    assert.equal(err.reason, "not-signed-in");
+    assert.match(err.message, /run agy once in a terminal and sign in, then retry/);
+    assert.doesNotMatch(err.message, /omit resumeSessionId/);
+    return true;
+  });
+});
+
 test("additional directories reach agy as absolute paths on a new session and a resume, and must exist", async () => {
   const sent = [];
   const clientFactory = (opts) => {
