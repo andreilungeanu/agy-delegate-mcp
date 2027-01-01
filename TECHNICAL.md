@@ -31,6 +31,7 @@ rejected by the MCP SDK before the tool runs.
 - **`answer`** — replies to agy's questions and continues the turn.
 - **`cancel`** — best-effort cancel of an in-flight delegation.
 - **`steer`** — sends a new instruction into an in-flight delegation's running turn.
+- **`list_sessions`** — lists the sessions opened in a workspace, to find a lost id.
 - **`doctor`** — setup diagnostics (see below).
 
 ## `doctor` tool
@@ -101,6 +102,13 @@ not fail the call.
   those two values and unused after 90 days without a run, then deleted at a later delegation. agy answers an unknown id and a failed read with the same `-32603`; the bridge
   checks `session/list` (one page, without other apps' sessions and `agy -p` runs that were never
   resumed) and starts fresh only for an id agy does not list.
+- **Session list**: `list_sessions` sends `session/list` with the workspace as `cwd`, which agy matches to that
+  folder alone, without its subfolders. It returns the newest 20 and leaves out the sessions agy has no folder
+  for, which come dated year 1.
+- **Additional directories**: sent as absolute paths with `session/new` and `session/resume`. agy counts them as
+  part of its workspace.
+- **Generated images**: agy saves an image to `~/.gemini/antigravity-cli/brain/<sessionId>/` and no frame
+  names it, so `generatedImages` lists the image files written there since the prompt.
 - **Plan**: in plan mode agy writes the plan with a `write_file` call carrying `ArtifactMetadata`,
   to `~/.gemini/antigravity-cli/brain/<sessionId>/`, and may edit it there afterwards. The bridge
   returns the file as `plan.detail`, or the call's `Content` when it cannot read it, and keeps artifact
@@ -139,9 +147,9 @@ not fail the call.
   then stdin EOF; agy exits by itself within the 2 s grace, then the tree is killed (on Windows by
   `System32`'s `taskkill`). A stall,
   abort, agent exit, force cancel or shutdown skips the grace.
-- `session/prompt` takes a content-block array: the text block, then `resource_link` blocks for
-  text `contextFiles` and inline `image` blocks for images, gated on
-  `promptCapabilities.image`.
+- `session/prompt` takes a content-block array: the text block, then for `contextFiles` inline `image`
+  blocks for images, gated on `promptCapabilities.image`, and `resource_link` blocks for the rest, PDFs,
+  audio and video included.
 - **Long runs**: when the client passes a progress token, the bridge sends a progress notification every 30 s and on agent activity. Copilot CLI restarts its 180 s tool-call timer on each notification, Claude Code its 30 min idle window, and MCP TypeScript SDK clients only with `resetTimeoutOnProgress`. Deadlines that ignore progress: Codex `tool_timeout_sec` (default 300 s), Claude Code `MCP_TOOL_TIMEOUT` (default about 28 h). The Codex plugin sets `tool_timeout_sec` to 21660 s, so an `AGY_DELEGATE_HARD_CAP_MS` above 6 h 1 min still ends at Codex's deadline. Child exit fails fast with stderr.
 
 ## Environment variables
@@ -162,11 +170,12 @@ A non-positive or malformed timeout value falls back to its default.
 
 | Path | Purpose |
 | ---- | ------- |
-| `src/server.js` | MCP server (`delegate`, `answer`, `cancel`, `steer`, `doctor`). |
+| `src/server.js` | MCP server (`delegate`, `answer`, `cancel`, `steer`, `list_sessions`, `doctor`). |
 | `src/delegate.js` | One delegation lifecycle. |
 | `src/context-blocks.js` | `contextFiles` as prompt blocks. |
 | `src/execution.js` | Tool call counts, and the commands the agent ran. |
 | `src/open-session.js` | Opens or resumes a session, and sets its model, effort and mode. |
+| `src/list-sessions.js` | The sessions agy has for a workspace. |
 | `src/result.js` | The result, and the fields a failure shares with it. |
 | `src/acp-client.js` | ACP client. |
 | `src/request-router.js` | Permission and question request routing. |
