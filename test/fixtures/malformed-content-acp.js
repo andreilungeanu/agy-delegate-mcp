@@ -1,6 +1,6 @@
 // A fake ACP server that emits one schema-illegal frame: tool_call_update with `content` as an
 // object where ACP requires an array. The bridge must ignore it and finish the turn: iterating it
-// throws inside the readline callback, an uncaught exception that takes down the server.
+// throws inside the stdout handler, an uncaught exception that takes down the server.
 import readline from "node:readline";
 
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");

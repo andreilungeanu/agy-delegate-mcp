@@ -90,8 +90,8 @@ export class AcpClient extends EventEmitter {
       this.stderrBuffer = (this.stderrBuffer + stderrDecoder.write(chunk)).slice(-STDERR_CAP);
     });
     this.child.stderr.on("error", () => {});
-    // A write after the agent is gone raises 'error' on stdin. readline forwards stdout's errors only
-    // until it closes. Unhandled, either takes down the server.
+    // A write after the agent is gone raises 'error' on stdin. Unhandled, an error on either takes down
+    // the server.
     this.child.stdin.on("error", () => {});
     this.child.stdout.on("error", () => {});
     // Both 'exit' and 'close' land here; the transition the first one takes refuses the second.

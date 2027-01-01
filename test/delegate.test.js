@@ -20,7 +20,7 @@ const require = createRequire(import.meta.url);
 
 // A real spawn, not a stub emit: the crash this covers depends on where the frame is handled.
 // A stub calling client.emit() from inside prompt() has its throw caught by the prompt promise
-// and only fails that delegation. Off the wire the same throw runs in the readline callback,
+// and only fails that delegation. Off the wire the same throw runs in the stdout handler,
 // where nothing is awaiting it — an uncaught exception that takes the MCP server down.
 function malformedContentFactory() {
   return new AcpClient({
@@ -48,7 +48,7 @@ for (const scenario of ["non-object", "blocks"]) {
 }
 
 // hardCapMs keeps the failure fast. Without the guard this test does not fail, it hangs: the
-// throw escapes the readline callback, so the end_turn reply on the next line is never read and
+// throw escapes the stdout handler, so the end_turn reply on the next line is never read and
 // the turn runs to the cap — an hour on the default.
 test("a tool_call_update whose content is an object is ignored, not fatal", async () => {
   const out = await runDelegate({ workspace: process.cwd(),

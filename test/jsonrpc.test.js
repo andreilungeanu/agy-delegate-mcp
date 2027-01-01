@@ -1,9 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
-import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
-import { fileURLToPath } from "node:url";
 import { JsonRpcPeer, transcriptFrames } from "../src/jsonrpc.js";
 
 function lines(buf) { return buf.split("\n").filter(Boolean).map((l) => JSON.parse(l)); }
@@ -143,6 +141,15 @@ test("unmatched response id is dropped silently", async () => {
   input.write(JSON.stringify({ jsonrpc: "2.0", id: 999, result: { orphan: true } }) + "\n");
   input.write(JSON.stringify({ jsonrpc: "2.0", id: sent.id, result: { ok: true } }) + "\n");
   assert.deepEqual(await p, { ok: true });
+});
+
+test("a frame is one line however its text breaks: U+2028, U+2029, and a character cut between chunks", () => {
+  const input = new PassThrough();
+  const texts = [];
+  new JsonRpcPeer(input, new PassThrough(), { onNotification: (_method, params) => texts.push(params.text) });
+  const sent = ["a\u2028b\u2029c", "é → 🦊"];
+  for (const byte of Buffer.from(sent.map((text) => JSON.stringify({ jsonrpc: "2.0", method: "x", params: { text } }) + "\n").join(""))) input.write(Buffer.from([byte]));
+  assert.deepEqual(texts, sent);
 });
 
 test("records inbound and outbound frames with direction tags", async () => {
@@ -310,18 +317,4 @@ test("rejectAllPending rejects and clears in-flight requests", async () => {
   await assert.rejects(p, (e) => e === err);
   assert.equal(peer.pending.size, 0);
   peer.close();
-});
-
-test("an error on the agent's stdout does not take the server down", async () => {
-  // readline re-emits the input stream's error as its own, so the handler on the child's stdout
-  // does not cover it. Unhandled, it is an uncaught exception: the whole server, and every
-  // concurrent delegation with it. Spawned, because that outcome is a process-level one.
-  const fixture = fileURLToPath(new URL("./fixtures/peer-input-error.js", import.meta.url));
-  const { code, stderr } = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [fixture], { stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    child.stderr.on("data", (c) => { stderr += c.toString(); });
-    child.once("exit", (code) => resolve({ code, stderr }));
-  });
-  assert.equal(code, 0, `peer died on an input error: ${stderr.trim() || "<no stderr>"}`);
 });

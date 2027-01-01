@@ -1,4 +1,4 @@
-import readline from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import { makeError } from "./errors.js";
 
 const FRAME_CAP = 2048;
@@ -34,10 +34,20 @@ export class JsonRpcPeer {
     // Only the opt-in failure transcript reads these frames, so only as many as it shows are kept.
     this._logSize = transcriptFrames();
     this._log = [];
-    this.rl = readline.createInterface({ input });
-    // readline re-emits the stream's error; unhandled, it takes down the server.
-    this.rl.on("error", () => {});
-    this.rl.on("line", (line) => this._onLine(line));
+    // Split on LF alone: from Node 24 on readline also breaks at U+2028 and U+2029, which JSON carries
+    // raw inside a string.
+    const decoder = new StringDecoder("utf8");
+    let partial = "";
+    const onData = (chunk) => {
+      const [rest, ...lines] = decoder.write(chunk).split("\n");
+      partial += rest;
+      for (const next of lines) {
+        this._onLine(partial);
+        partial = next;
+      }
+    };
+    input.on("data", onData);
+    this.close = () => { input.off("data", onData); };
   }
 
   _record(dir, line) {
@@ -103,6 +113,4 @@ export class JsonRpcPeer {
     for (const p of this.pending.values()) p.reject(err);
     this.pending.clear();
   }
-
-  close() { this.rl.close(); }
 }

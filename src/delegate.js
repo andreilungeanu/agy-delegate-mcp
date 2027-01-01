@@ -162,7 +162,7 @@ export async function runDelegate({
   // Diff blocks name the files an edit tool changed: agy sends them on the finished
   // tool_call_update, or on tool_call when the call arrives already finished.
   const recordDiffs = (content) => {
-    // Array.isArray, not `|| []`: iterating a truthy non-array throws in the readline callback, an
+    // Array.isArray, not `|| []`: iterating a truthy non-array throws in the stdout handler, an
     // uncaught exception that takes down the server.
     for (const c of Array.isArray(content) ? content : []) {
       if (!c || typeof c !== "object" || Array.isArray(c) || typeof c.type !== "string"
