@@ -6,6 +6,7 @@ import { McpServer, CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY, PROTOCOL
 import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { runDelegate as runDelegateDefault } from "./delegate.js";
+import { listSessions as listSessionsDefault } from "./list-sessions.js";
 import { DEFAULT_MODEL } from "./model-options.js";
 import { runDoctor as runDoctorDefault } from "./doctor.js";
 import { VERSION, readPackageVersion } from "./version.js";
@@ -200,6 +201,7 @@ const sessionIdInput = z.string().trim().min(1).describe("From the \"session rea
  * @param {{
  *   runDelegate?: (opts: any) => Promise<any>,
  *   runDoctor?: (opts: any) => Promise<any>,
+ *   listSessions?: (opts: any) => Promise<any>,
  *   forceGraceMs?: number,
  *   inFlight?: Map<string, Set<any>>,
  *   era?: "legacy" | "modern",
@@ -208,7 +210,7 @@ const sessionIdInput = z.string().trim().min(1).describe("From the \"session rea
  * }} [opts]
  */
 export function buildServer({
-  runDelegate: runDelegateInjected, runDoctor: runDoctorInjected, forceGraceMs = 5000,
+  runDelegate: runDelegateInjected, runDoctor: runDoctorInjected, listSessions = listSessionsDefault, forceGraceMs = 5000,
   inFlight: flights = inFlight, era, tasks = taskStore, runs = liveRuns,
 } = {}) {
   const runDelegate = runDelegateInjected || runDelegateDefault;
@@ -364,6 +366,32 @@ export function buildServer({
     async ({ sessionId: id, message }) => {
       const { sessionId, handles } = targetOf(id);
       return statusResult(steerSession(new Map([[sessionId, handles ?? new Set()]]), seenSessions, sessionId, message), sessionId);
+    }
+  );
+
+  server.registerTool(
+    "list_sessions",
+    {
+      description:
+        "List the agy sessions opened in a workspace, newest first, to find a lost id for resumeSessionId.",
+      inputSchema: z.object({
+        workspace: z.string().trim().min(1, "workspace must not be blank").describe("The same directory delegate was given; its subdirectories are not searched."),
+      }).strict(),
+      title: "List Antigravity sessions",
+      annotations: {
+        title: "List Antigravity sessions",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async ({ workspace }, ctx) => {
+      try {
+        return { content: [{ type: "text", text: JSON.stringify(await listSessions({ workspace, signal: ctx?.mcpReq?.signal })) }] };
+      } catch (err) {
+        return failureResult("list_sessions", err);
+      }
     }
   );
 

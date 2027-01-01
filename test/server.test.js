@@ -236,7 +236,7 @@ test("server advertises instructions, output schemas, and conservative tool anno
       assert.ok(tool.title, `${tool.name} has no title`);
       assert.equal(tool.annotations?.title, tool.title, tool.name);
     }
-    assert.deepEqual(Object.keys(tools).sort(), ["answer", "cancel", "delegate", "doctor", "steer"]);
+    assert.deepEqual(Object.keys(tools).sort(), ["answer", "cancel", "delegate", "doctor", "list_sessions", "steer"]);
     // The description is what a host reads immediately before calling, so it must not
     // reassert the workspace confinement the instructions just denied.
     assert.match(tools.delegate.description, /every permission it requests is auto-approved, in any mode and anywhere on disk/i);
@@ -750,7 +750,7 @@ for (const [era, versionNegotiation] of ERAS) {
 }
 
 test("every tool rejects an unknown input instead of silently dropping it", () => {
-  const minimal = { delegate: { spec: "x", workspace: "." }, answer: { sessionId: "s", replies: [] }, cancel: { sessionId: "s" }, steer: { sessionId: "s", message: "m" }, doctor: {} };
+  const minimal = { delegate: { spec: "x", workspace: "." }, answer: { sessionId: "s", replies: [] }, cancel: { sessionId: "s" }, steer: { sessionId: "s", message: "m" }, list_sessions: { workspace: "." }, doctor: {} };
   const tools = buildServer()._registeredTools;
   assert.deepEqual(Object.keys(tools).sort(), Object.keys(minimal).sort());
   for (const [name, input] of Object.entries(minimal)) {
