@@ -1152,10 +1152,12 @@ test("a model error during the background wait ends it, with another command sti
   assert.ok(Date.now() - prompted < 2000);
 });
 
-// The first two are agy's wordings, from an ACP issue report and from its binary.
+// agy's wordings: the first from an ACP issue report, the next three measured on 1.6.7.
 for (const [text, reason] of [
   ["RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 1h1m35s.", "quota-exceeded"],
   ["You have exhausted your quota on this model.", "quota-exceeded"],
+  ["Your AI credits balance is too low to continue.", "quota-exceeded"],
+  ["Our servers are experiencing high traffic right now, please try again in a minute. (agent executor error: generating and executing: Error 429, Message: No capacity available for model gemini-4-neon on the server, Status: RESOURCE_EXHAUSTED, Details: [map[reason:MODEL_CAPACITY_EXHAUSTED]])", "rate-limited"],
   ["Error 403, Message: Permission denied on quota project, Status: PERMISSION_DENIED", "agent-error"],
 ]) {
   test(`a model error reading "${text.slice(0, 50)}…" fails as ${reason}`, async () => {

@@ -56,6 +56,7 @@ session has opened, a second block holds what the run had reached, with the fiel
 | `not-signed-in` | Ask the user to run `agy` once in a terminal and sign in. |
 | `resume-failed` | Nothing ran. Retry, or start fresh. |
 | `quota-exceeded` | Resume with another `model`, or later; `doctor` with `deep: true` shows the quota. |
+| `rate-limited` | Google's servers are full, whatever the quota. Resume in a minute, or with another `model`. |
 | `agent-error` | agy returned an error. Fix the argument if the message names one; after a lost connection, resume. |
 | `hard-cap` | The 6 h cap elapsed. Resume the id in the message. |
 | `spawn-failed` | Install the Antigravity CLI and sign in; `doctor` shows what is missing. |

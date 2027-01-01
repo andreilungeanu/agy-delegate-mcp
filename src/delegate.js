@@ -61,8 +61,9 @@ function assertWorkspace(workspace) {
 // JSON-RPC's invalid request, unknown method and invalid params: agy did not start the prompt.
 const REFUSED = new Set([-32600, -32601, -32602]);
 
-// In agy's message when Google refuses a model call over quota (HTTP 429).
-const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:reached|exceeded|exhausted|limit)|(?:exceeded|exhausted) your (?:current )?quota/i;
+// In agy's message when Google refuses a model call (HTTP 429): its servers are full, or the account is out of quota.
+const CAPACITY_ERROR = /MODEL_CAPACITY_EXHAUSTED|experiencing high traffic/;
+const QUOTA_ERROR = /RESOURCE_EXHAUSTED|credits balance is too low|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:reached|exceeded|exhausted|limit)|(?:exceeded|exhausted) your (?:current )?quota/i;
 
 // agy sends a session's images again with every turn, so one Google refuses fails them all (measured, agy 1.6.7).
 const REFUSED_MEDIA = /\bINVALID_MEDIA\b/;
@@ -72,6 +73,12 @@ const REFUSED_THINKING = /Invalid `signature` in `thinking` block/;
 
 // All agy says over ACP when Google wants the account verified (measured, agy 1.6.7). In a terminal it prints the link.
 const VERIFY_ACCOUNT = /: Verification Required$/;
+
+/** @param {string} message */
+function agyErrorReason(message) {
+  if (CAPACITY_ERROR.test(message)) return "rate-limited";
+  return QUOTA_ERROR.test(message) ? "quota-exceeded" : "agent-error";
+}
 
 /**
  * @param {{
@@ -421,7 +428,7 @@ export async function runDelegate({
         }
         if (turnError) throw turnError;
         if (turn?.stopReason === "end_turn" && state.modelError) {
-          throw makeError(QUOTA_ERROR.test(state.modelError) ? "quota-exceeded" : "agent-error", `agy's model call failed: ${state.modelError}`);
+          throw makeError(agyErrorReason(state.modelError), `agy's model call failed: ${state.modelError}`);
         }
         return turn;
       } finally {
@@ -456,7 +463,7 @@ export async function runDelegate({
     // of its own (-32603). -32000 is ACP's auth_required, agy's answer to opening a session when signed out.
     const fromAgy = !err?.reason && typeof err?.code === "number";
     const reason = err?.reason || (err?.code === -32000 ? "not-signed-in"
-      : fromAgy ? (QUOTA_ERROR.test(err.message) ? "quota-exceeded" : "agent-error") : undefined);
+      : fromAgy ? agyErrorReason(err.message) : undefined);
     failure = { cause: err, reason, notes: [], details: undefined };
     const said = state.wholeReplies();
     if (sessionId) failure.details = { ...(said ? { result: said } : {}), ...sharedFields(state, { sessionId, resumed, workspace, replies }) };
