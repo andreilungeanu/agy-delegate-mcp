@@ -18,7 +18,7 @@ const asks = (step, from) => questions(step).map((question, i) => ({ id: `q${fro
 const both = (from, name = "beta", colors = "red") => [{ id: `q${from}`, answer: name }, { id: `q${from + 1}`, answer: colors }];
 
 // A host over the asking agent. Each call resolves to the tool result, read from its task if it got one.
-async function connect(tasks, { extra, runs = createLiveRuns() } = {}) {
+async function connect(tasks, { extra, runs = createLiveRuns({ askCount: 0 }) } = {}) {
   const pids = [];
   const raw = await connectRaw({ runDelegate: realOver("asking-stub.js", extra, pids), tasks: createTaskStore(), runs, forceGraceMs: 100 });
   const request = (name, args) => raw.send("tools/call", { name, arguments: args }, { tasks });
@@ -84,6 +84,16 @@ for (const [host, tasks] of HOSTS) {
   });
 }
 
+test("a server started anew gives other ids, so a reply to the old one fits nothing", async () => {
+  const askedId = async () => {
+    const { content } = await createLiveRuns({ gatherMs: 0 }).start(({ ask }) => ask([questions(1)[0]], {}), { onProgress() {} });
+    return JSON.parse(content[0].text).asks[0].id;
+  };
+  const [first, second] = [await askedId(), await askedId()];
+  assert.match(first, /^q\d+$/);
+  assert.notEqual(first, second);
+});
+
 test("two turns waiting on one session each take their own answers", async () => {
   const { raw, delegate, answer } = await connect(false);
   try {
@@ -112,7 +122,7 @@ test("an id nobody gave out is checked against the turn that still waits, not on
 });
 
 test("an id nobody gave out takes no kept result", async () => {
-  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ waitMs: 50 }) });
+  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ askCount: 0, waitMs: 50 }) });
   try {
     const ids = (await Promise.all([delegate("ask"), delegate("ask")])).map((out) => payload(out).asks[0].id);
     assert.ok(await agentGone());
@@ -156,7 +166,7 @@ test("a session whose turn waits takes an answer, not a second delegate or a ste
 });
 
 test("with no answer in time the turn is stopped, and a late answer gets the questions back", async () => {
-  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ waitMs: 100 }) });
+  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ askCount: 0, waitMs: 100 }) });
   try {
     await delegate("ask ask");
     assert.ok(await agentGone());

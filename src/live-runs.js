@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { makeError } from "./errors.js";
 
 // What agy asks within this goes back together.
@@ -24,17 +25,14 @@ const RETAIN_MS = 60 * 60 * 1000;
 /**
  * One agy turn can outlive the call that started it: a call ends when the turn does or when agy
  * asks something, and the next call replies and takes the turn on from there.
- * @param {{ waitMs?: number, gatherMs?: number }} [opts]
+ * @param {{ waitMs?: number, gatherMs?: number, askCount?: number }} [opts]
  */
-export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) {
+export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCount = randomInt(1e6) } = {}) {
   // Each run a call has left: one that asked, until its result is handed over. Two can be on one session.
   /** @type {Set<Run>} */
   const left = new Set();
   /** @param {string | undefined} sessionId */
   const leftOn = (sessionId) => [...left].filter((run) => run.sent?.[0] === sessionId);
-  // Never restarts, so a late reply cannot land on another turn's question.
-  let askCount = 0;
-
   /** @param {Run} run @param {any} request @param {string[]} [answers] */
   const close = (run, request, answers) => { if (run.open.delete(request)) request.resolve(answers); };
 
@@ -107,6 +105,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
         onTurnEnd: () => run.call?.onTurnEnd?.(),
         ask: (asks, { said, turnOver }) => new Promise((resolve) => {
           if (run.expired || turnOver?.aborted) return resolve(undefined);
+          // Counted on, and by a new server from elsewhere, so a late reply cannot land on another turn's question.
           const ids = asks.map(() => `q${++askCount}`);
           const request = { asks: new Map(asks.map((ask, i) => [ids[i], ask])), said, shown: false, resolve };
           run.open.add(request);
