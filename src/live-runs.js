@@ -134,7 +134,8 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
     async reply(sessionId, replies, call) {
       const runs = leftOn(sessionId);
       // An id names its run, also one that has closed since.
-      const run = runs.find(({ handedBack }) => replies.some(({ id }) => handedBack.has(id))) ?? runs.at(-1);
+      const run = runs.find(({ handedBack }) => replies.some(({ id }) => handedBack.has(id)))
+        ?? runs.find((left) => !left.end && !left.result) ?? runs.at(-1);
       if (!run || run.end) {
         throw makeError("not-waiting", run
           ? `session ${sessionId} is already working on the last reply; its result comes back in that call.`

@@ -98,6 +98,19 @@ test("two turns waiting on one session each take their own answers", async () =>
   }
 });
 
+test("an id nobody gave out is checked against the turn that still waits, not one already at work", async () => {
+  const { raw, delegate, answer, request } = await connect(false);
+  try {
+    await delegate("ask");
+    await delegate("ask hang");
+    request("answer", { sessionId: SID, replies: both(3) });
+    assert.equal((await answer([{ id: "q9", answer: "x" }])).content[0].text, "answer failed [invalid-replies]: q1 needs answer; q2 needs answer; q9 is not open. Nothing was sent to agy; reply again.");
+    assert.equal(payload(await answer(both(1))).status, undefined);
+  } finally {
+    await raw.close();
+  }
+});
+
 test("an answer that misses, repeats or invents an id sends nothing, and the turn keeps waiting", async () => {
   const { raw, delegate, answer } = await connect(false);
   try {
