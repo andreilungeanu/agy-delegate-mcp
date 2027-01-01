@@ -61,8 +61,6 @@ export function createTaskStore({ now = Date.now, retainMs = RETAIN_MS } = {}) {
     // blocking call returns.
     /** @param {Task} task @param {{ result?: any, error?: any }} outcome */
     finish(task, outcome) {
-      // The client holds the whole run, and an idle server prunes nothing.
-      task.handle = undefined;
       if (task.status === "working") {
         task.endedAt = task.lastUpdatedAt = now();
         // The last progress line is stale once the run is over; a failure says why instead.
@@ -172,7 +170,7 @@ export function registerTaskHandlers(server, store) {
   };
   server.server.setRequestHandler("tasks/get", { params: TaskParams, result: AnyResult },
     async (/** @type {any} */ { taskId }, /** @type {any} */ ctx) => store.view(find(taskId, ctx)));
-  // A delegation never enters input_required: its questions come back in the result.
+  // A delegation never enters input_required: what agy asks ends the task, and the answer tool replies.
   // The SDK lifts inputResponses into ctx before validation, and reads a non-object as an empty map.
   server.server.setRequestHandler("tasks/update", { params: TaskParams, result: AnyResult },
     async (/** @type {any} */ { taskId }, /** @type {any} */ ctx) => {

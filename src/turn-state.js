@@ -84,6 +84,10 @@ function freshFields() {
     toolCallRecords: new Map(),
     // The questions of each ask_question call, normalized, by call id.
     questions: new Map(),
+    // Asked mid-turn, with no answer in time or before the turn ended.
+    unansweredQuestions: [],
+    // What agy said before its last question, so the next one does not repeat it.
+    saidBeforeQuestion: "",
     // The error agy closed the turn with, when its last message is one.
     modelError: undefined,
     lastToolLabel: null,
@@ -225,7 +229,16 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     },
 
     openQuestions() {
+      if (state.unansweredQuestions.length) return state.unansweredQuestions;
       return state.openQuestionCalls().flatMap((id) => state.questions.get(id) ?? []);
+    },
+
+    // agy's message ahead of a question, once.
+    textBeforeQuestion() {
+      const text = state.text() || state.discardedResult;
+      if (text === state.saidBeforeQuestion) return undefined;
+      state.saidBeforeQuestion = text;
+      return text;
     },
 
     // True while a message chunk still belongs in the result: before any tool ran, or after

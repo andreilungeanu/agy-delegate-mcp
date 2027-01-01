@@ -79,25 +79,6 @@ test("a failed task carries an internal error and a cancelled one keeps its stat
   assert.equal(view.statusMessage, "cancelled; resume with resumeSessionId sess-x");
 });
 
-test("a task lets go of its run's client once the run ends, however it ended", async () => {
-  const store = createTaskStore();
-  const ends = { completed: async () => ({ content: [] }), failed: async () => { throw new Error("boom"); }, cancelled: async (task) => { store.cancel(task); return { content: [] }; } };
-  for (const [status, end] of Object.entries(ends)) {
-    let endRun = () => {};
-    const answer = await runAsTask({
-      store,
-      run: async ({ onPromptSent }) => { onPromptSent("sess-x", { client: {} }); await new Promise((resolve) => { endRun = resolve; }); return end(store.get(answer.taskId)); },
-    });
-    const task = store.get(answer.taskId);
-    assert.ok(task.handle, "the running task needs it");
-    endRun();
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(task.status, status);
-    assert.equal(task.handle, undefined);
-    assert.equal(store.sessionOf(task.taskId), "sess-x");
-  }
-});
-
 // Copied from the run's error, the status read "delegate failed [aborted]: …", a reason no blocking
 // call returns. A cancelled task carries only what changes what to do next.
 test("a completed task's result is marked complete, as the tools/call result it stands for", () => {

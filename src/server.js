@@ -11,6 +11,8 @@ import { runDoctor as runDoctorDefault } from "./doctor.js";
 import { VERSION, readPackageVersion } from "./version.js";
 import { children } from "./proc.js";
 import { installSignalCleanup } from "./shutdown.js";
+import { makeError } from "./errors.js";
+import { createLiveRuns } from "./live-runs.js";
 import { TASKS_EXTENSION, createTaskStore, listsTasks, registerTaskHandlers, runAsTask } from "./tasks.js";
 
 const ICON_BASE = `https://raw.githubusercontent.com/andreilungeanu/agy-delegate-mcp/v${VERSION}/assets`;
@@ -60,6 +62,9 @@ const seenSessions = new Set();
 // started it, and serveStdio may build more than one server instance.
 const taskStore = createTaskStore();
 
+// Turns that wait for an answer between calls. Module-level for the same reason.
+const liveRuns = createLiveRuns();
+
 // Loaded at connect: only what a caller needs to decide whether to delegate. Call-time facts go on
 // the parameter descriptions.
 export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every permission the agent requests is auto-approved, in every mode: agent/plan/ask reach any file the user account can, and mode instructs the agent rather than limiting it. Scope workspace tightly and review the git diff after every run — filesReportedByEditTools carries only what the agent's edit tools reported; the diff is authoritative.`;
@@ -76,6 +81,26 @@ export const delegateInputSchema = z.object({
   contextFiles: z.array(z.string()).optional().describe("Paths to attach instead of pasting contents into spec. Text becomes references the agent may open; images (png/jpg/gif/webp, <5MB) are sent inline. Relative paths resolve against workspace but are not limited to it. Skips are reported in protocolWarnings, never fatal."),
 }).strict();
 
+const answerInputSchema = z.object({
+  sessionId: z.string().trim().min(1, "sessionId must not be blank").describe("From the waiting result, or the task id of that call."),
+  replies: z.array(z.object({
+    id: z.string().describe("The question's id, such as q1."),
+    answer: z.string().describe("An option or your own text. With multiSelect, options separated by commas."),
+  }).strict()).describe("One reply for every entry of asks."),
+}).strict();
+
+/** @returns {import("@modelcontextprotocol/server").CallToolResult} */
+function failureResult(tool, err) {
+  return {
+    // The reason in brackets spares the caller parsing prose; the second block is what the run had done.
+    content: [
+      { type: "text", text: `${tool} failed${err?.reason ? ` [${err.reason}]` : ""}: ` + (err?.message || String(err)) },
+      ...(err?.details ? [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(err.details) }] : []),
+    ],
+    isError: true,
+  };
+}
+
 // Steers every turn the map holds under the id, as cancel does: a session id names all of them.
 export function steerSession(map, seen, sessionId, message) {
   const handles = map.get(sessionId);
@@ -86,7 +111,7 @@ export function steerSession(map, seen, sessionId, message) {
     if (handle.ended) { statuses.add("not-running"); continue; }
     try { statuses.add(handle.client.steer?.(sessionId, message) ?? "not-running"); } catch { statuses.add("not-running"); }
   }
-  for (const status of ["steered", "not-ready"]) if (statuses.has(status)) return status;
+  for (const status of ["steered", "waiting", "not-ready"]) if (statuses.has(status)) return status;
   return "not-running";
 }
 
@@ -116,12 +141,13 @@ export function progressNotifier(ctx) {
  *   onProgress?: (message: string) => void,
  *   onPromptSent?: (sessionId: string, handle: any, resumeNote?: string) => void,
  *   onTurnEnd?: () => void,
+ *   ask?: import("./live-runs.js").AskCaller,
  * }} deps
  * @returns {Promise<import("@modelcontextprotocol/server").CallToolResult>}
  */
 export async function runDelegateTool({
   args, ctx, runDelegate, inFlight, seenSessions = new Set(),
-  signal = ctx?.mcpReq?.signal, onProgress = progressNotifier(ctx), onPromptSent, onTurnEnd,
+  signal = ctx?.mcpReq?.signal, onProgress = progressNotifier(ctx), onPromptSent, onTurnEnd, ask,
 }) {
   const { spec, mode, resumeSessionId, workspace, model, effort, contextFiles } = args;
 
@@ -139,6 +165,7 @@ export async function runDelegateTool({
       contextFiles,
       onProgress,
       signal,
+      ask,
       onPromptSent: onPromptSent && ((sessionId, resumeNote) => onPromptSent(sessionId, handle, resumeNote)),
       onSessionReady: (sessionId, client) => {
         capturedSessionId = sessionId;
@@ -157,17 +184,12 @@ export async function runDelegateTool({
     if (handle?.cancelRequested) out.cancelRequested = true;
     return { content: [{ type: "text", text: JSON.stringify(out) }] };
   } catch (err) {
-    return {
-      // The reason in brackets spares the caller parsing prose; the second block is what the run had done.
-      content: [
-        { type: "text", text: `delegate failed${err?.reason ? ` [${err.reason}]` : ""}: ` + (err?.message || String(err)) },
-        ...(err?.details ? [{ type: /** @type {"text"} */ ("text"), text: JSON.stringify(err.details) }] : []),
-      ],
-      isError: true,
-    };
+    return failureResult("delegate", err);
   } finally {
     // Only this delegation's handle; the id stays registered while another turn runs on it.
     if (capturedSessionId) unregisterInFlight(inFlight, capturedSessionId, handle);
+    // A finished task keeps its handle for an hour; the client would keep the whole turn with it.
+    if (handle) handle.client = undefined;
   }
 }
 
@@ -182,11 +204,12 @@ const sessionIdInput = z.string().trim().min(1).describe("From delegate's \"sess
  *   inFlight?: Map<string, Set<any>>,
  *   era?: "legacy" | "modern",
  *   tasks?: ReturnType<typeof createTaskStore>,
+ *   runs?: ReturnType<typeof createLiveRuns>,
  * }} [opts]
  */
 export function buildServer({
   runDelegate: runDelegateInjected, runDoctor: runDoctorInjected, forceGraceMs = 5000,
-  inFlight: flights = inFlight, era, tasks = taskStore,
+  inFlight: flights = inFlight, era, tasks = taskStore, runs = liveRuns,
 } = {}) {
   const runDelegate = runDelegateInjected || runDelegateDefault;
   const runDoctor = runDoctorInjected || runDoctorDefault;
@@ -207,15 +230,23 @@ export function buildServer({
   const targetOf = (id) => {
     const task = tasks.get(id);
     if (!task?.sessionId) return { sessionId: id, handles: flights.get(id) };
-    const running = task.status === "working" && flights.get(task.sessionId)?.has(task.handle);
+    // A completed task's run can still be open, waiting for an answer.
+    const running = task.status !== "cancelled" && flights.get(task.sessionId)?.has(task.handle);
     return { sessionId: task.sessionId, handles: new Set(running ? [task.handle] : []) };
+  };
+
+  // Follows a run for one call, as an MCP task where the host takes one.
+  /** @param {any} ctx @param {(call: import("./live-runs.js").Call) => Promise<any>} segment @returns {Promise<any>} */
+  const follow = (ctx, segment) => {
+    const signal = ctx?.mcpReq?.signal, notify = progressNotifier(ctx);
+    return servesTasks && listsTasks(ctx) ? runAsTask({ run: segment, signal, notify, store: tasks }) : segment({ signal, onProgress: notify });
   };
 
   server.registerTool(
     "delegate",
     {
       description:
-        "Ask Antigravity's agy a question or delegate coding work to it over ACP. Never shell out to agy — use this tool only. mode ask gives a second opinion; parallel calls with the same brief compare views. Auto-approves every permission the agent requests, in any mode and anywhere on disk. agy's clarifying questions arrive in questions — resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user explicitly asks. If the delegate skill is installed, load it before handing off implementation.",
+        "Ask Antigravity's agy a question or delegate coding work to it over ACP. Never shell out to agy — use this tool only. mode ask gives a second opinion; parallel calls with the same brief compare views. Auto-approves every permission the agent requests, in any mode and anywhere on disk. A result with status waiting means agy asked something and holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user explicitly asks. If the delegate skill is installed, load it before handing off implementation.",
       inputSchema: delegateInputSchema,
       title: "Delegate coding task to Antigravity",
       annotations: {
@@ -229,10 +260,34 @@ export function buildServer({
     async (args, ctx) => {
       // Claude Code tells the model a task's id and never its session id, even after a stop.
       const resumeSessionId = tasks.sessionOf(args.resumeSessionId) ?? args.resumeSessionId;
-      /** @param {Record<string, any>} [over] */
-      const run = (over) => runDelegateTool({ args: { ...args, resumeSessionId }, ctx, runDelegate, inFlight: flights, seenSessions, ...over });
-      if (!servesTasks || !listsTasks(ctx)) return run();
-      return /** @type {any} */ (runAsTask({ run, signal: ctx?.mcpReq?.signal, notify: progressNotifier(ctx), store: tasks }));
+      if (runs.isLeft(resumeSessionId)) {
+        return failureResult("delegate", makeError("session-waiting", `session ${resumeSessionId} still has an open turn. Continue it with the answer tool, or cancel it first.`));
+      }
+      return follow(ctx, (call) => runs.start((over) => runDelegateTool({ args: { ...args, resumeSessionId }, ctx, runDelegate, inFlight: flights, seenSessions, ...over }), call));
+    }
+  );
+
+  server.registerTool(
+    "answer",
+    {
+      description:
+        "Reply to a waiting result: agy's turn goes on, and this returns what delegate returns. Answer from what you know of the user's request; when unsure, ask the user. After 25 minutes the turn is stopped and its questions come back unanswered.",
+      inputSchema: answerInputSchema,
+      title: "Answer Antigravity",
+      annotations: {
+        title: "Answer Antigravity",
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ sessionId, replies }, ctx) => {
+      try {
+        return await follow(ctx, (call) => runs.reply(tasks.sessionOf(sessionId) ?? sessionId, replies, call));
+      } catch (err) {
+        return failureResult("answer", err);
+      }
     }
   );
 
@@ -292,7 +347,7 @@ export function buildServer({
     "steer",
     {
       description:
-        "Redirect an in-flight delegation by sessionId: message goes to agy as a new instruction for the running turn, and the delegate call returns the redirected turn's result. Status: steered (sent), not-ready (prompt not sent yet; retry), not-running (turn already ended — resume instead), not-found (id not in this process's session history).",
+        "Redirect an in-flight delegation by sessionId: message goes to agy as a new instruction for the running turn, and the delegate call returns the redirected turn's result. Status: steered (sent), waiting (agy's question is open; use answer), not-ready (prompt not sent yet; retry), not-running (turn already ended — resume instead), not-found (id not in this process's session history).",
       inputSchema: z.object({
         sessionId: sessionIdInput,
         message: z.string().trim().min(1, "message must not be blank").describe("The new instruction for agy."),

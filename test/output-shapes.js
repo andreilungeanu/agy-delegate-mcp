@@ -51,6 +51,20 @@ export const delegateOutputShape = {
   }).strict()).optional(),
 };
 
+// A turn that asked something and holds on, from delegate or answer.
+export const waitingOutputShape = {
+  status: z.literal("waiting"),
+  sessionId: z.string(),
+  asks: z.array(z.object({
+    id: z.string(),
+    question: z.string(),
+    options: z.array(z.string()),
+    multiSelect: z.boolean().optional(),
+    recommended: z.string().optional(),
+  }).strict()),
+  result: z.string().optional(),
+};
+
 // The second text block of a failure whose session had opened.
 export const delegateFailureShape = {
   sessionId: delegateOutputShape.sessionId,

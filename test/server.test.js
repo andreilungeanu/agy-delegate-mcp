@@ -237,11 +237,11 @@ test("server advertises instructions, output schemas, and conservative tool anno
       assert.ok(tool.title, `${tool.name} has no title`);
       assert.equal(tool.annotations?.title, tool.title, tool.name);
     }
-    assert.deepEqual(Object.keys(tools).sort(), ["cancel", "delegate", "doctor", "steer"]);
+    assert.deepEqual(Object.keys(tools).sort(), ["answer", "cancel", "delegate", "doctor", "steer"]);
     // The description is what a host reads immediately before calling, so it must not
     // reassert the workspace confinement the instructions just denied.
     assert.match(tools.delegate.description, /every permission the agent requests, in any mode and anywhere on disk/i);
-    assert.match(tools.delegate.description, /clarifying questions arrive in questions.*resumeSessionId/i);
+    assert.match(tools.delegate.description, /status waiting .*answer tool.*went unanswered: resume with resumeSessionId/);
     assert.ok(!/uses MCP elicitation/i.test(tools.delegate.description));
     assert.match(tools.delegate.description, /Leave model and effort unset unless the user explicitly asks/);
     assert.equal(delegateInputSchema.parse({ spec: "x", workspace: "." }).model, undefined);
@@ -263,7 +263,7 @@ test("server advertises instructions, output schemas, and conservative tool anno
     assert.equal(tools.doctor.outputSchema, undefined);
     assert.equal(tools.cancel.outputSchema, undefined);
     assert.equal(tools.steer.outputSchema, undefined);
-    for (const status of ["steered", "not-ready", "not-running", "not-found"]) {
+    for (const status of ["steered", "waiting", "not-ready", "not-running", "not-found"]) {
       assert.ok(tools.steer.description.includes(status), `steer description names ${status}`);
     }
     assert.equal(tools.steer.annotations.destructiveHint, true);
@@ -752,7 +752,7 @@ for (const [era, versionNegotiation] of ERAS) {
 }
 
 test("every tool rejects an unknown input instead of silently dropping it", () => {
-  const minimal = { delegate: { spec: "x", workspace: "." }, cancel: { sessionId: "s" }, steer: { sessionId: "s", message: "m" }, doctor: {} };
+  const minimal = { delegate: { spec: "x", workspace: "." }, answer: { sessionId: "s", replies: [] }, cancel: { sessionId: "s" }, steer: { sessionId: "s", message: "m" }, doctor: {} };
   const tools = buildServer()._registeredTools;
   assert.deepEqual(Object.keys(tools).sort(), Object.keys(minimal).sort());
   for (const [name, input] of Object.entries(minimal)) {

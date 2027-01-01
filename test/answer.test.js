@@ -1,0 +1,152 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import process from "node:process";
+import { z } from "zod";
+import { createLiveRuns } from "../src/live-runs.js";
+import { createTaskStore } from "../src/tasks.js";
+import { delegateOutputShape, waitingOutputShape } from "./output-shapes.js";
+import { payload } from "./fixtures/server-helpers.js";
+import { connectRaw, isAlive, realOver, waitForTask, waitUntil } from "./fixtures/raw-host.js";
+
+const SID = "sess-asks";
+const HOSTS = [["a blocking host", false], ["a host with MCP tasks", true]];
+const questions = (step) => [
+  { question: `Name for step ${step}?`, options: ["alpha", "beta"], recommended: "alpha" },
+  { question: "Which colors?", options: ["red", "green, dark"], multiSelect: true },
+];
+const asks = (step, from) => questions(step).map((question, i) => ({ id: `q${from + i}`, ...question }));
+const both = (from, name = "beta", colors = "red") => [{ id: `q${from}`, answer: name }, { id: `q${from + 1}`, answer: colors }];
+
+// A host over the asking agent. Each call resolves to the tool result, read from its task if it got one.
+async function connect(tasks, { extra, runs = createLiveRuns() } = {}) {
+  const pids = [];
+  const raw = await connectRaw({ runDelegate: realOver("asking-stub.js", extra, pids), tasks: createTaskStore(), runs, forceGraceMs: 100 });
+  const request = (name, args) => raw.send("tools/call", { name, arguments: args }, { tasks });
+  const tool = async (name, args) => {
+    const { result } = await request(name, args).reply;
+    return result.resultType === "task" ? { taskId: result.taskId, ...(await waitForTask(raw, result.taskId)).result } : result;
+  };
+  return {
+    raw, pids, request, tool,
+    delegate: (spec, args) => tool("delegate", { workspace: process.cwd(), spec, ...args }),
+    answer: (replies, sessionId = SID) => tool("answer", { sessionId, replies }),
+    agentGone: () => waitUntil(() => !pids.some(isAlive)),
+  };
+}
+
+for (const [host, tasks] of HOSTS) {
+  test(`${host} answers two rounds of questions inside one turn`, async () => {
+    const { raw, pids, delegate, answer } = await connect(tasks);
+    try {
+      const first = await delegate("ask ask");
+      assert.deepEqual(z.object(waitingOutputShape).strict().parse(payload(first)), { status: "waiting", sessionId: SID, asks: asks(1, 1), result: "Before step 1." });
+      assert.deepEqual(payload(await answer(both(1), first.taskId)), { status: "waiting", sessionId: SID, asks: asks(2, 3), result: "Before step 2." });
+      const out = payload(await answer(both(3, "delta", "green, dark, purple")));
+      z.object(delegateOutputShape).strict().parse(out);
+      assert.deepEqual(JSON.parse(out.result), { prompts: 1, replies: [
+        { action: "accept", content: { q1: "2", q2: ["1"] } },
+        { action: "accept", content: { q1_other: "delta", q2: ["2"], q2_other: "purple" } },
+      ] });
+      assert.equal(out.questions, undefined);
+      assert.equal(pids.length, 1);
+    } finally {
+      await raw.close();
+    }
+  });
+
+  test(`${host} can cancel a turn that waits, by session or task id, and a late answer gets its result`, async () => {
+    const { raw, delegate, answer, tool, agentGone } = await connect(tasks);
+    try {
+      const { taskId } = await delegate("ask");
+      assert.deepEqual(payload(await tool("cancel", { sessionId: taskId ?? SID })), { status: "cancelled", sessionId: SID });
+      assert.ok(await agentGone(), "a cancelled turn ends without an answer");
+      const out = payload(await answer(both(1)));
+      assert.equal(out.cancelRequested, true);
+      assert.equal(out.stopReason, "cancelled");
+      assert.deepEqual(out.questions, questions(1));
+      assert.match((await answer(both(1))).content[0].text, /^answer failed \[not-waiting\]/);
+    } finally {
+      await raw.close();
+    }
+  });
+
+  test(`${host} stops the agent by cancelling the answer that follows its turn`, async () => {
+    const { raw, delegate, request, agentGone } = await connect(tasks);
+    try {
+      await delegate("ask hang");
+      const call = request("answer", { sessionId: SID, replies: both(1) });
+      if (tasks) await raw.send("tasks/cancel", { taskId: (await call.reply).result.taskId }).reply;
+      else raw.cancelRequest(call.id);
+      assert.ok(await agentGone());
+    } finally {
+      await raw.close();
+    }
+  });
+}
+
+test("an answer that misses, repeats or invents an id sends nothing, and the turn keeps waiting", async () => {
+  const { raw, delegate, answer } = await connect(false);
+  try {
+    await delegate("ask");
+    for (const [replies, problem] of [
+      [[{ id: "q1", answer: "beta" }], "q2 needs answer"],
+      [both(1, " "), "q1 needs answer"],
+      [[...both(1), { id: "q3", answer: "x" }], "q3 is not open"],
+      [[...both(1), { id: "q1", answer: "x" }], "an id has more than one reply"],
+    ]) assert.equal((await answer(replies)).content[0].text, `answer failed [invalid-replies]: ${problem}. Nothing was sent to agy; reply again.`);
+    assert.equal(JSON.parse(payload(await answer(both(1))).result).replies.length, 1);
+  } finally {
+    await raw.close();
+  }
+});
+
+test("a session whose turn waits takes an answer, not a second delegate or a steer", async () => {
+  const { raw, pids, delegate, answer, tool } = await connect(true);
+  try {
+    const { taskId } = await delegate("ask");
+    for (const id of [SID, taskId]) {
+      assert.match((await delegate("carry on", { resumeSessionId: id })).content[0].text, /^delegate failed \[session-waiting\]: session sess-asks /);
+      assert.deepEqual(payload(await tool("steer", { sessionId: id, message: "go left" })), { status: "waiting", sessionId: SID });
+    }
+    assert.equal(pids.length, 1);
+    assert.equal(payload(await answer(both(1))).protocolWarnings, undefined);
+  } finally {
+    await raw.close();
+  }
+});
+
+test("with no answer in time the turn is stopped, and a late answer gets the questions back", async () => {
+  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ waitMs: 100 }) });
+  try {
+    await delegate("ask ask");
+    assert.ok(await agentGone());
+    const out = payload(await answer(both(1)));
+    z.object(delegateOutputShape).strict().parse(out);
+    assert.equal(out.stopReason, "cancelled");
+    assert.equal(out.cancelRequested, undefined);
+    assert.deepEqual(out.questions, questions(1));
+    assert.ok(out.protocolWarnings.some((w) => w.startsWith("nobody answered agy's question in time")));
+  } finally {
+    await raw.close();
+  }
+});
+
+test("a turn that fails while it waits hands its failure to the next answer", async () => {
+  const { raw, delegate, answer, agentGone } = await connect(false, { extra: { hardCapMs: 1500 } });
+  try {
+    assert.equal(payload(await delegate("ask")).status, "waiting");
+    assert.ok(await agentGone());
+    assert.match((await answer(both(1))).content[0].text, /^delegate failed \[hard-cap\]/);
+  } finally {
+    await raw.close();
+  }
+});
+
+test("an agy that sends no form ends its turn on the question, which the result carries", async () => {
+  const { raw, delegate } = await connect(false, { extra: { ask: undefined } });
+  try {
+    assert.deepEqual(payload(await delegate("ask")).questions, questions(1));
+  } finally {
+    await raw.close();
+  }
+});

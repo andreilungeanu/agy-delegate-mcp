@@ -307,3 +307,17 @@ test("a task's id still resumes its session once the task itself is dropped", as
     await raw.close();
   }
 });
+
+test("a completed task lets go of its run's client", async () => {
+  const store = createTaskStore();
+  const raw = await connectRaw({ runDelegate: realOver("fake-acp.js"), tasks: store });
+  try {
+    const { taskId } = (await raw.call().reply).result;
+    const { handle } = store.get(taskId);
+    assert.ok(handle.client, "the running task needs it");
+    await waitForTask(raw, taskId);
+    assert.equal(handle.client, undefined);
+  } finally {
+    await raw.close();
+  }
+});

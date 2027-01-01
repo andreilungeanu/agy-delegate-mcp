@@ -71,6 +71,7 @@ const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:re
  *   onTurnEnd?: () => void,
  *   onProgress?: (message: string) => void,
  *   progressThrottleMs?: number, heartbeatMs?: number, signal?: AbortSignal,
+ *   ask?: import("./live-runs.js").AskCaller,
  *   backgroundSettleMs?: number, backgroundContinueMs?: number, backgroundWaitMs?: number,
  *   sessionRetryMs?: number,
  * }} [opts]
@@ -82,6 +83,7 @@ export async function runDelegate({
   onSessionReady, onPromptSent, onTurnEnd, onProgress, progressThrottleMs = 2000,
   heartbeatMs = DEFAULT_HEARTBEAT_MS,
   signal,
+  ask,
   sessionRetryMs = SESSION_RETRY_MS,
   // Quiet after agy's closing usage_update before its continuation counts as over, and how long
   // to wait for a continuation that never starts once every background call has finished.
@@ -106,7 +108,21 @@ export async function runDelegate({
   const state = makeTurnState({ onProgress, progressThrottleMs });
 
   const make = clientFactory || ((opts) => new AcpClient(opts));
-  const client = make({ cwd: workspace });
+  let nobodyAnswered = false;
+  const client = make({
+    cwd: workspace,
+    ask: ask && (async (questions, { turnOver }) => {
+      const answers = await ask(questions, { said: state.textBeforeQuestion(), turnOver });
+      if (answers) return answers;
+      state.unansweredQuestions.push(...questions);
+      // agy reads no answer as "skipped" and works on without one (measured, agy 1.6.7), so the turn stops here.
+      if (!turnOver.aborted) {
+        nobodyAnswered = true;
+        client.cancel(sessionId);
+      }
+      return undefined;
+    }),
+  });
   const supervisor = new SessionSupervisor(client, { handshakeMs: shakeMs, hardCapMs: capMs });
   const onAbort = () => supervisor.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
@@ -357,6 +373,7 @@ export async function runDelegate({
     state.messages.end();
     const warnings = [];
     if (resumeError) warnings.push(`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`);
+    if (nobodyAnswered) warnings.push("nobody answered agy's question in time, so the turn was stopped; resume the session with the answers.");
     warnings.push(...settingWarnings, ...contextWarnings, ...frameWarnings, ...steerWarnings);
     out = buildResult(res, state, {
       sessionId, resumed, workspace, mode, model, servedModel, effectiveEffort, replies,

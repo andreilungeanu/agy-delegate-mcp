@@ -12,7 +12,8 @@ export const payload = (res) => JSON.parse(res.content[0].text);
 
 // Real AcpClient over a stub subprocess, so force-kill exercises the actual treeKill path.
 export function stubClientFactory(stubFile, registry) {
-  return () => new AcpClient({
+  return ({ ask } = {}) => new AcpClient({
+    ask,
     spawnSpec: {
       command: process.execPath,
       args: [fileURLToPath(new URL(`./${stubFile}`, import.meta.url))],

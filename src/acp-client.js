@@ -41,9 +41,19 @@ export function stampSettlement(promise) {
 }
 
 export class AcpClient extends EventEmitter {
-  /** @param {{ spawnSpec?: any, cwd?: string, registry?: import("./proc.js").ChildRegistry }} [opts] */
-  constructor({ spawnSpec, cwd, registry = children } = {}) {
+  /**
+   * ask answers agy's questions mid-turn, or resolves to nothing; without it agy ends its turn on one.
+   * @param {{
+   *   spawnSpec?: any, cwd?: string, registry?: import("./proc.js").ChildRegistry,
+   *   ask?: (questions: import("./question-form.js").Question[], context: { toolCallId?: string, turnOver: AbortSignal }) => Promise<string[] | undefined>,
+   * }} [opts]
+   */
+  constructor({ spawnSpec, cwd, registry = children, ask } = {}) {
     super();
+    this.ask = ask;
+    this._asking = 0;
+    // Aborted once the turn can take no answer.
+    this._turnOver = new AbortController();
     this.spawnSpec = spawnSpec || resolveAcpSpawn();
     this.registry = registry;
     /** @type {any} */
@@ -113,6 +123,10 @@ export class AcpClient extends EventEmitter {
     this.router = createRequestRouter({
       respond: (id, r) => this.peer.respond(id, r),
       respondError: (id, c, m) => this.peer.respondError(id, c, m),
+      ask: this.ask && (async (questions, context) => {
+        this._asking += 1;
+        try { return await this.ask?.(questions, { ...context, turnOver: this._turnOver.signal }); } finally { this._asking -= 1; }
+      }),
     });
     return /** @type {Promise<void>} */ (new Promise((resolve, reject) => {
       this.child.once("error", (e) => {
@@ -125,7 +139,7 @@ export class AcpClient extends EventEmitter {
 
   // The capabilities say whether agy takes images and closes sessions.
   async initialize() {
-    const res = await this._setup("initialize", { protocolVersion: 1, clientInfo: { name: "agy-delegate-mcp", version: VERSION }, clientCapabilities: {} });
+    const res = await this._setup("initialize", { protocolVersion: 1, clientInfo: { name: "agy-delegate-mcp", version: VERSION }, clientCapabilities: this.ask ? { elicitation: { form: {} } } : {} });
     this.agentCapabilities = res?.agentCapabilities;
     return res;
   }
@@ -167,6 +181,7 @@ export class AcpClient extends EventEmitter {
   _advance(transition) {
     const next = PHASES[this._phase][transition];
     if (next) this._phase = next;
+    if (next && next !== "running") this._turnOver.abort();
     return next;
   }
 
@@ -188,10 +203,12 @@ export class AcpClient extends EventEmitter {
   endTurn() { this._advance("end"); }
   // agy takes a session/prompt sent mid-turn as a redirect: the one in flight settles at once with
   // end_turn, this one when the redirected turn ends (measured, agy 1.5.14).
-  /** @returns {"steered" | "not-ready" | "not-running"} */
+  /** @returns {"steered" | "waiting" | "not-ready" | "not-running"} */
   steer(sessionId, text) {
     if (this._phase === "setup") return "not-ready";
     if (this._phase !== "running" || !this.peer) return "not-running";
+    // agy refuses a prompt while its question is open (measured, agy 1.6.7).
+    if (this._asking > 0) return "waiting";
     const body = this._steerPrefix ? `${this._steerPrefix}\n\n${text}` : text;
     // Stamped, so it never rejects unobserved.
     this._steers.push(stampSettlement(this.prompt(sessionId, [{ type: "text", text: body }])));
