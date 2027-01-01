@@ -40,9 +40,7 @@ function assertSpec(spec) {
   }
 }
 
-// Required: under npx or a plugin the server's cwd is a cache directory or the user's home, the
-// wrong tree for an auto-approved agent. Must exist: the agent's first write would create it, so a
-// typo would start a parallel empty tree.
+// The agent's first write would create a missing directory, so a typo would start a parallel empty tree.
 function assertDirectory(name, dir) {
   let stat;
   try { stat = statSync(dir); } catch {
@@ -51,6 +49,8 @@ function assertDirectory(name, dir) {
   if (!stat.isDirectory()) throw makeError("invalid-workspace", `${name} ${dir} is not a directory.`);
 }
 
+// Required: under npx or a plugin the server's cwd is a cache directory or the user's home, the
+// wrong tree for an auto-approved agent.
 function assertWorkspace(workspace) {
   if (typeof workspace !== "string" || workspace.trim() === "") {
     throw makeError("invalid-workspace", "workspace is required. Name the directory the agent should work in.");
