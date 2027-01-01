@@ -195,6 +195,7 @@ export async function runDelegate({
     state.lastFrameAt = Date.now();
     state.usageAfterActivity = up.sessionUpdate === "usage_update";
     state.noteModelError(up);
+    state.noteReply(up);
     if (up.sessionUpdate === "usage_update" && isTokenCount(up.used) && isTokenCount(up.size) && up.size > 0) {
       state.contextUsage = { used: up.used, size: up.size };
     }

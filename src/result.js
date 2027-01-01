@@ -85,10 +85,10 @@ export function buildResult(turn, state, {
   // An open ask_question whose questions were read is reported in questions, not as a warning.
   const questions = state.openQuestions();
   const askedOnly = questions.length > 0 && state.backgroundToolCalls().length === 0;
-  if (!finalMessageAvailable && state.activeToolCalls.size > 0) {
+  if (state.activeToolCalls.size > 0) {
     // Measured cases (agy 1.5.14): a background command still running when the wait ran out, or an
     // ask_question waiting on the caller.
-    result = state.unfinishedToolText.trim() ? state.unfinishedToolText : "";
+    if (!finalMessageAvailable && state.unfinishedToolText.trim()) result = state.unfinishedToolText;
     resultSource = result ? "unfinished-tool" : "none";
     // The open command if there is one, else the question; not the newest tool.
     const openId = state.backgroundToolCalls()[0] ?? [...state.activeToolCalls][0];

@@ -476,6 +476,45 @@ test("a message before agy's report on a command it moved to the background stay
   assert.equal(out.result, "It runs.\n\nIt said 77.");
 });
 
+// The frame order of agy 1.6.7: a usage_update ends each model step, ahead of the calls the step makes.
+const REPORT = "The bug is in calc.js. I fixed it and the tests pass.";
+const slowCommand = [usageFrame, runCommand("c1", "npm run build")];
+const commandEnds = runCommand("c1", "npm run build", "completed", 0);
+
+test("a report agy gave while a command still ran stays in the result when agy is woken after it", async () => {
+  const report = [...slowCommand, msgChunk(REPORT, "step-3"), usageFrame, commandEnds];
+  const said = await replayResult([...report, msgChunk("\n\nThe build finished.", "step-5"), usageFrame]);
+  assert.equal(said.result, `${REPORT}\n\nThe build finished.`);
+  const checked = await replayResult([...report, usageFrame, runCommand("c2", "git status"), runCommand("c2", "git status", "completed", 0), msgChunk("\n\nNothing to add.", "step-7"), usageFrame]);
+  assert.equal(checked.result, `${REPORT}\n\nNothing to add.`);
+  assert.equal((await replayResult(report)).result, REPORT);
+});
+
+test("a report is whole when the background command ends in the middle of it", async () => {
+  const out = await replayResult([
+    ...slowCommand, msgChunk("The bug is in ", "step-3"), commandEnds, msgChunk("calc.js.", "step-3"), usageFrame,
+    msgChunk("\n\nThe build finished.", "step-5"), usageFrame,
+  ]);
+  assert.equal(out.result, "The bug is in calc.js.\n\nThe build finished.");
+});
+
+test("a cancel while only a background command runs returns the report agy had given", async () => {
+  const out = await runDelegate({
+    spec: "fix it", workspace: process.cwd(),
+    clientFactory: () => {
+      const client = stubClient("sess-cancel");
+      client.prompt = async () => {
+        for (const update of [...slowCommand, msgChunk(REPORT, "step-3"), usageFrame, runCommand("c1", "npm run build", "failed")]) client.emit("update", { update });
+        return { stopReason: "cancelled" };
+      };
+      return client;
+    },
+  });
+  assert.equal(out.result, REPORT);
+  assert.equal(out.stopReason, "cancelled");
+  assert.equal(out.protocolWarnings, undefined);
+});
+
 test("a message before a steer's answer stays in the result", async () => {
   const steered = await runDelegate({
     spec: "do it", workspace: process.cwd(),

@@ -57,6 +57,11 @@ function freshFields() {
     // Set by a steer and by work that reports after its call (a subagent, a timer, a daemon, a command in
     // the background): agy then speaks several times, and each message counts.
     severalMessages: false,
+    // The text of agy's model step in progress, and whether a usage_update has ended the step.
+    reply: "",
+    replyEnded: false,
+    // Whole replies agy gave before the work it waited for reported back.
+    keptReplies: [],
     // Text a later tool call superseded: usually a preamble, but it can be the whole answer when
     // agy replies and then runs one more command. Handed back, labelled, only when nothing else is.
     discardedResult: "",
@@ -129,10 +134,38 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       }
     },
 
+    // A usage_update ends each model step, ahead of the calls that step makes (measured, agy 1.6.7). So a
+    // reply it ended is a whole one when the next step starts with no call in between.
+    noteReply(up) {
+      const text = up.sessionUpdate === "agent_message_chunk" ? up.content?.text : undefined;
+      const ends = up.sessionUpdate === "usage_update";
+      if (up.sessionUpdate === "tool_call") {
+        state.reply = "";
+        state.replyEnded = false;
+      } else if (text || ends || up.sessionUpdate === "agent_thought_chunk") {
+        if (state.replyEnded) state.keepReply();
+        if (text) state.reply += text;
+        // A call still open while agy speaks is in the background, and reports back in a later message.
+        if (text && state.backgroundToolCalls().length) state.severalMessages = true;
+        if (ends) state.replyEnded = state.reply.trim() !== "";
+      }
+    },
+
+    // With nothing running to report back, it is a reply agy broke off: startMessage drops that one.
+    keepReply() {
+      if (state.severalMessages) {
+        state.keptReplies.push(state.reply);
+        state.resultChunks.length = 0;
+        state.unfinishedToolText = "";
+      }
+      state.reply = "";
+      state.replyEnded = false;
+    },
+
     // Empty when blank. agy opens every message after the turn's first with two line breaks.
     text() {
-      const text = state.resultChunks.join("");
-      return text.trim() ? text.replace(/^\n+/, "") : "";
+      const last = state.replyEnded ? state.reply : state.resultChunks.join("");
+      return [...state.keptReplies, last].filter((text) => text.trim()).map((text) => text.replace(/^\n+/, "")).join("\n\n");
     },
 
     resetResult() {

@@ -834,13 +834,14 @@ test("a signed-out agy fails as not-signed-in with the sign-in step", async () =
 // The continuation agy runs by itself once a backgrounded command finishes, as measured live
 // (agy 1.5.14, probe A): end_turn with the run_command unfinished, then tool_call_update completed,
 // the closing message and a usage_update — all after the prompt has already returned.
+const LAUNCHED = "The command has been launched and is running. I am waiting for it to finish.";
 function backgroundFactory({ completeAfterMs, continuation = ["Minimum = 0ms, Maximum = 0ms, Average = 0ms"], contextAfter }) {
   return () => {
     const client = stubClient("sess-bg");
     const emit = (update) => client.emit("update", { update });
     client.prompt = async () => {
       emit({ sessionUpdate: "tool_call", toolCallId: "c1", name: "run_command", title: "ping -n 25 127.0.0.1", kind: "execute", status: "in_progress" });
-      emit(msgChunk("The command has been launched and is running. I am waiting for it to finish."));
+      emit(msgChunk(LAUNCHED));
       emit({ sessionUpdate: "usage_update" });
       if (completeAfterMs !== undefined) {
         setTimeout(() => {
@@ -855,13 +856,13 @@ function backgroundFactory({ completeAfterMs, continuation = ["Minimum = 0ms, Ma
   };
 }
 
-test("a backgrounded command is waited for, and agy's continuation is the result", async () => {
+test("a backgrounded command is waited for, and agy's continuation follows what it said before", async () => {
   const out = await runDelegate({
     spec: "run it", mode: "agent", workspace: process.cwd(),
     clientFactory: backgroundFactory({ completeAfterMs: 150 }),
     backgroundWaitMs: 5000, backgroundSettleMs: 50, backgroundContinueMs: 2000,
   });
-  assert.equal(out.result, "Minimum = 0ms, Maximum = 0ms, Average = 0ms");
+  assert.equal(out.result, `${LAUNCHED}\n\nMinimum = 0ms, Maximum = 0ms, Average = 0ms`);
   assert.equal(out.resultSource, undefined);
   assert.equal(out.protocolWarnings, undefined);
 });
@@ -932,7 +933,7 @@ test("a command agy moves to the background is still waited for beside a daemon"
     },
     backgroundWaitMs: 5000, backgroundSettleMs: 50, backgroundContinueMs: 2000,
   });
-  assert.equal(out.result, "Minimum = 0ms, Maximum = 0ms, Average = 0ms");
+  assert.equal(out.result, `${LAUNCHED}\n\nMinimum = 0ms, Maximum = 0ms, Average = 0ms`);
 });
 
 test("a daemon that ends within the turn leaves agy's message whole and warns of nothing", async () => {
