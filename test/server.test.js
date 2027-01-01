@@ -229,8 +229,7 @@ test("server advertises instructions, output schemas, and conservative tool anno
     // never load the skill see only this string.
     const instructions = client.getInstructions();
     assert.match(instructions, /auto-approved, in every mode/);
-    assert.match(instructions, /review the git diff after every run/);
-    assert.match(instructions, /filesReportedByEditTools/);
+    assert.match(instructions, /any file the user can.*review the git diff/);
     const listed = await client.listTools();
     const tools = Object.fromEntries(listed.tools.map((tool) => [tool.name, tool]));
     for (const tool of listed.tools) {
@@ -240,10 +239,10 @@ test("server advertises instructions, output schemas, and conservative tool anno
     assert.deepEqual(Object.keys(tools).sort(), ["answer", "cancel", "delegate", "doctor", "steer"]);
     // The description is what a host reads immediately before calling, so it must not
     // reassert the workspace confinement the instructions just denied.
-    assert.match(tools.delegate.description, /every permission the agent requests, in any mode and anywhere on disk/i);
-    assert.match(tools.delegate.description, /status waiting .*answer tool.*went unanswered: resume with resumeSessionId/);
+    assert.match(tools.delegate.description, /every permission it requests is auto-approved, in any mode and anywhere on disk/i);
+    assert.match(tools.delegate.description, /Status waiting .*answer tool.*went unanswered: resume with resumeSessionId/);
     assert.ok(!/uses MCP elicitation/i.test(tools.delegate.description));
-    assert.match(tools.delegate.description, /Leave model and effort unset unless the user explicitly asks/);
+    assert.match(tools.delegate.description, /Leave model and effort unset unless the user asks/);
     assert.equal(delegateInputSchema.parse({ spec: "x", workspace: "." }).model, undefined);
     assert.equal("fast" in tools.delegate.inputSchema.properties, false);
     assert.equal("context" in tools.delegate.inputSchema.properties, false);
@@ -253,9 +252,8 @@ test("server advertises instructions, output schemas, and conservative tool anno
     assert.ok(!delegateInputSchema.safeParse({ spec: "x" }).success);
     assert.ok(!delegateInputSchema.safeParse({ spec: "x", workspace: "   " }).success);
     const effortDescription = tools.delegate.inputSchema.properties.effort.description;
-    assert.match(effortDescription, /agy thinking level for the selected model/);
-    assert.match(effortDescription, /invalid values fail before the prompt/);
-    assert.match(effortDescription, /host's own reasoning setting is unrelated/);
+    assert.match(effortDescription, /not on offer fails before the prompt/);
+    assert.match(effortDescription, /unrelated to your own/);
     assert.doesNotMatch(effortDescription, /gpt-5\.x|extra-high/);
     // No outputSchema on any tool: declaring one forces structuredContent alongside the text
     // block, which puts the payload in the caller's context twice.

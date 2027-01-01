@@ -67,18 +67,18 @@ const liveRuns = createLiveRuns();
 
 // Loaded at connect: only what a caller needs to decide whether to delegate. Call-time facts go on
 // the parameter descriptions.
-export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every permission the agent requests is auto-approved, in every mode: agent/plan/ask reach any file the user account can, and mode instructs the agent rather than limiting it. Scope workspace tightly and review the git diff after every run — filesReportedByEditTools carries only what the agent's edit tools reported; the diff is authoritative.`;
+export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every permission it requests is auto-approved, in every mode: a run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
 
 // Strict: an unknown key is almost always a typo, and a dropped resumeSessionId starts a new session.
 export const delegateInputSchema = z.object({
-  spec: z.string().trim().min(1, "spec must not be blank").describe("Task brief: goal, scope, fixed decisions quoted exactly, acceptance criteria. Sent as written. Point at files to read rather than pasting code, or attach them with contextFiles."),
-  mode: z.enum(["agent", "plan", "ask"]).default("agent").describe("agent implements; plan writes a plan, returned as plan; ask answers. plan and ask are instructions to the agent, not limits."),
-  resumeSessionId: z.string().trim().optional().describe("Continue an existing agy session. When delegate ran as an MCP task, its server-side task id works too."),
-  workspace: z.string().trim().min(1, "workspace must not be blank").describe("The agent's working directory, not a limit. Smallest directory holding the task's files; with no such directory the project root is the floor. Must already exist; never create one for the call."),
-  model: z.string().trim().min(1, "model must be a non-empty string").optional().describe(`agy base model id, no level suffix: gemini-4-neon, gemini-4-carbon. Omitted, a new session runs ${DEFAULT_MODEL} (agy's default where the account lacks it), a resume keeps the model last set on the session, and effectiveModel names it. doctor deep:true lists every id.`),
+  spec: z.string().trim().min(1, "spec must not be blank").describe("The whole brief, sent as written: goal, scope, the user's decisions in their own words, acceptance criteria. Point at files rather than pasting them."),
+  mode: z.enum(["agent", "plan", "ask"]).default("agent").describe("agent implements, plan returns a plan, ask answers. plan and ask instruct agy; they do not limit it."),
+  resumeSessionId: z.string().trim().optional().describe("The session to continue, or the task id of a delegate run as an MCP task."),
+  workspace: z.string().trim().min(1, "workspace must not be blank").describe("Absolute path of the directory to work in, the smallest existing one that holds the task's files. agy can reach beyond it."),
+  model: z.string().trim().min(1, "model must be a non-empty string").optional().describe(`Base model id without a level suffix, such as ${DEFAULT_MODEL}, the default for a new session. A resume keeps its model. doctor deep:true lists the ids.`),
   // Open string: a model's levels are known only once it is selected, and are validated then.
-  effort: z.string().trim().min(1).optional().describe("agy thinking level for the selected model (low, medium, high, xhigh). Levels differ per model; invalid values fail before the prompt and name the accepted set. Pass only when the user asks for agy effort — the host's own reasoning setting is unrelated."),
-  contextFiles: z.array(z.string()).optional().describe("Paths to attach instead of pasting contents into spec. Text becomes references the agent may open; images (png/jpg/gif/webp, <5MB) are sent inline. Relative paths resolve against workspace but are not limited to it. Skips are reported in protocolWarnings, never fatal."),
+  effort: z.string().trim().min(1).optional().describe("agy's thinking level, such as low or high; unrelated to your own. Levels differ per model, and one that is not on offer fails before the prompt."),
+  contextFiles: z.array(z.string()).optional().describe("Files to attach: text as references, images (png/jpg/gif/webp, <5MB) inline. Relative to workspace; absolute paths can be anywhere."),
 }).strict();
 
 const answerInputSchema = z.object({
@@ -194,7 +194,7 @@ export async function runDelegateTool({
 }
 
 // cancel and steer take the id delegate announces; a blank one is a malformed call, not a stale id.
-const sessionIdInput = z.string().trim().min(1).describe("From delegate's \"session ready: <id>\" progress notification or its result. When delegate runs as an MCP task, its server-side task id works too.");
+const sessionIdInput = z.string().trim().min(1).describe("From the \"session ready: <id>\" progress message or a result, or the task id of a delegate run as an MCP task.");
 
 /**
  * @param {{
@@ -246,7 +246,7 @@ export function buildServer({
     "delegate",
     {
       description:
-        "Ask Antigravity's agy a question or delegate coding work to it over ACP. Never shell out to agy — use this tool only. mode ask gives a second opinion; parallel calls with the same brief compare views. Auto-approves every permission the agent requests, in any mode and anywhere on disk. A result with status waiting means agy asked something and holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user explicitly asks. If the delegate skill is installed, load it before handing off implementation.",
+        "Ask Antigravity's agy a question or delegate coding work to it; never run the agy CLI yourself. Every permission it requests is auto-approved, in any mode and anywhere on disk. Status waiting means it holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
       inputSchema: delegateInputSchema,
       title: "Delegate coding task to Antigravity",
       annotations: {
@@ -295,10 +295,10 @@ export function buildServer({
     "cancel",
     {
       description:
-        "Best-effort cancel of an in-flight delegation by sessionId. session/cancel is advisory — the agent may finish the turn anyway, and the delegate result then carries cancelRequested. Status: cancelled, killed (agent process observed to exit), not-running (turn already ended, still resumable), not-found (id not in this process's session history).",
+        "Ask a running turn to stop. agy may still finish it; the result then carries cancelRequested. Status: cancelled, killed (process seen to exit), not-running (ended, still resumable) or not-found.",
       inputSchema: z.object({
         sessionId: sessionIdInput,
-        force: z.boolean().default(false).describe("Kill the agent process if the turn is still running after a short grace period."),
+        force: z.boolean().default(false).describe("Kill the process if the turn still runs after a short grace period."),
       }).strict(),
       title: "Cancel Antigravity delegation",
       annotations: {
@@ -347,7 +347,7 @@ export function buildServer({
     "steer",
     {
       description:
-        "Redirect an in-flight delegation by sessionId: message goes to agy as a new instruction for the running turn, and the delegate call returns the redirected turn's result. Status: steered (sent), waiting (agy's question is open; use answer), not-ready (prompt not sent yet; retry), not-running (turn already ended — resume instead), not-found (id not in this process's session history).",
+        "Send agy a new instruction while its turn runs; delegate then returns the redirected result. Status: steered, waiting (agy asked something; use answer), not-ready (retry), not-running (resume instead) or not-found.",
       inputSchema: z.object({
         sessionId: sessionIdInput,
         message: z.string().trim().min(1, "message must not be blank").describe("The new instruction for agy."),
