@@ -55,7 +55,7 @@ nothing to report are left out. It makes no model call.
 | `env` | The launcher and timeout variables that are set, by name. Absent when none is. |
 | `warnings` | One sentence per thing to act on: launcher missing or silent, not signed in, a missing workspace, a failed handshake, a default model the account lacks (a delegation that names no model then runs agy's default). |
 
-`deep: true` also opens an ACP session (start → initialize → newSession, bounded at 15 s) in the
+`deep: true` also opens an ACP session (start → initialize → newSession, bounded at 30 s) in the
 workspace and adds:
 
 | Field | Description |

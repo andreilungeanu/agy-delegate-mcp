@@ -7,7 +7,8 @@ import { readPackageVersion } from "./version.js";
 import { DEFAULT_MODEL, allowedValues, describeOptions } from "./model-options.js";
 import { describeUsage, readAgyUsage } from "./account.js";
 
-const HANDSHAKE_TIMEOUT_MS = 15_000;
+// Short of the 60 s delegate allows: some hosts end a tool call there.
+const HANDSHAKE_TIMEOUT_MS = 30_000;
 const VERSION_PROBE_TIMEOUT_MS = 10_000;
 const RELEASE_PROBE_TIMEOUT_MS = 8000;
 

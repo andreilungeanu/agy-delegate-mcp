@@ -358,6 +358,21 @@ test("runDoctor deep:true reports handshake error without throwing", async () =>
   assert.equal(out.models, undefined);
 });
 
+test("runDoctor deep:true waits for an agent that takes 25 s to start", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const clientFactory = () => ({
+    start: async () => {},
+    initialize: () => new Promise((resolve) => {
+      setTimeout(resolve, 25_000);
+      setImmediate(() => t.mock.timers.tick(25_000));
+    }),
+    newSession: async () => ({ sessionId: "s" }),
+    stop: () => {},
+  });
+  const out = await runDoctor({ deep: true, spawnSpec: stubSpawnSpec(), clientFactory });
+  assert.deepEqual(out.session, { ok: true, modes: [] });
+});
+
 test("runDoctor deep:true times out a hanging handshake and stops the client", async () => {
   let stopCalls = 0;
   const clientFactory = () => ({
