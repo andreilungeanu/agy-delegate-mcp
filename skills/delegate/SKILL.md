@@ -39,6 +39,8 @@ matter before relaying them.
 - `plan`: `plan.detail` is the plan and `result` is agy's note on it, often open questions.
   Present both, wait for approval, then resume the session in `agent` mode with
   `resumeSessionId` and a `spec` such as "implement the approved plan" plus any changes.
+- A result with `status: "waiting"` holds agy's questions and its turn open: reply to every entry of
+  `asks` with `answer`, from what you know of the user's request, and ask the user when unsure.
 - `steer` redirects a turn that is still running. Once the turn has ended, resume instead.
 - agy can end a turn by asking in `result` to confirm a destructive step, such as a force-push.
   Resume with the confirmation when the user asked for that step; otherwise ask the user.

@@ -37,7 +37,7 @@ With [Codex Delegate](https://github.com/andreilungeanu/codex-delegate-mcp) or [
 Your agent writes the brief, agy edits the files, and your agent reads the diff and runs the tests before it reports back.
 
 - 📋 **Plan, approve, build** — `plan` mode returns agy's plan artifact in full as `plan`; once you approve, the same session implements it.
-- 💬 **Questions with options** — when agy needs a decision, the turn ends with its questions, their options and the one it recommends. Your agent answers by resuming the same session.
+- 💬 **Questions with options** — when agy needs a decision, your agent gets its questions, their options and the one it recommends, and answers with `answer` while the turn stays open.
 - 🧭 **Steer mid-turn** — `steer` redirects a delegation that is still running, without starting over. It needs a host that can call tools while `delegate` runs, such as Claude Code with background tasks.
 
 ![You and your agent plan and review; the MCP delegate tool hands the brief to agy, which implements with Gemini models and edits your workspace; a clean result comes back with what changed, which files, and the plan, for your agent to review](assets/flow.png)

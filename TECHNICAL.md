@@ -28,6 +28,7 @@ rejected by the MCP SDK before the tool runs.
 
 ### Other tools
 
+- **`answer`** — replies to agy's questions and continues the turn.
 - **`cancel`** — best-effort cancel of an in-flight delegation.
 - **`steer`** — sends a new instruction into an in-flight delegation's running turn.
 - **`doctor`** — setup diagnostics (see below).
@@ -76,6 +77,9 @@ not fail the call.
   and the turn goes on. The bridge answers a request with the broadest allow option by `kind`
   (`allow_always`, else `allow_once`); if neither is offered the request is answered `cancelled`
   rather than selecting a reject.
+- **Questions**: the bridge advertises form elicitation, so agy sends `ask_question` as
+  `elicitation/create` and holds the turn until the reply. agy reads `decline` and `cancel` as skipped
+  questions and works on, so after 25 minutes without an answer the bridge cancels the turn.
 - **Model and effort**: `session/set_config_option` with `configId: "model"` and a base id, sent
   only when the session reports a different current model; its reply carries the new model's
   `configOptions`, which are what `effort` is validated against. With no `model` and nothing on
@@ -150,14 +154,16 @@ A non-positive or malformed timeout value falls back to its default.
 
 | Path | Purpose |
 | ---- | ------- |
-| `src/server.js` | MCP server (`delegate`, `cancel`, `steer`, `doctor`). |
+| `src/server.js` | MCP server (`delegate`, `answer`, `cancel`, `steer`, `doctor`). |
 | `src/delegate.js` | One delegation lifecycle. |
 | `src/context-blocks.js` | `contextFiles` as prompt blocks. |
 | `src/execution.js` | Tool call counts, and the commands the agent ran. |
 | `src/open-session.js` | Opens or resumes a session, and sets its model, effort and mode. |
 | `src/result.js` | The result, and the fields a failure shares with it. |
 | `src/acp-client.js` | ACP client. |
-| `src/request-router.js` | Permission request routing. |
+| `src/request-router.js` | Permission and question request routing. |
+| `src/question-form.js` | agy's question form as questions, and the answers as its content. |
+| `src/live-runs.js` | Turns that wait for an answer between two calls. |
 | `src/jsonrpc.js` | NDJSON JSON-RPC peer. |
 | `src/spawn.js` | `agy acp` launcher resolution. |
 | `src/session-supervisor.js` | Handshake and hard-cap timeouts. |
