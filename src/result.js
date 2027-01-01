@@ -88,7 +88,7 @@ export function buildResult(turn, state, {
   if (!finalMessageAvailable && state.activeToolCalls.size > 0) {
     // Measured cases (agy 1.5.14): a background command still running when the wait ran out, or an
     // ask_question waiting on the caller.
-    result = state.unfinishedToolText;
+    result = state.unfinishedToolText.trim() ? state.unfinishedToolText : "";
     resultSource = result ? "unfinished-tool" : "none";
     // The open command if there is one, else the question; not the newest tool.
     const openId = state.backgroundToolCalls()[0] ?? [...state.activeToolCalls][0];

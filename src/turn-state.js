@@ -118,12 +118,14 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       else if (up.sessionUpdate === "tool_call" && !isTerminalToolStatus(up.status)) state.modelError = undefined;
     },
 
+    // Empty when blank. agy opens every message after the turn's first with two line breaks.
     text() {
-      return state.resultChunks.join("");
+      const text = state.resultChunks.join("");
+      return text.trim() ? text.replace(/^\n+/, "") : "";
     },
 
     resetResult() {
-      if (state.resultChunks.length > 0) state.discardedResult = state.resultChunks.join("");
+      state.discardedResult = state.text() || state.discardedResult;
       state.resultChunks.length = 0;
     },
 

@@ -421,6 +421,22 @@ test("runDelegate warns rather than returning a bare empty success", async () =>
   assert.ok(out.protocolWarnings.some((w) => /without emitting any message/.test(w)));
 });
 
+test("a blank last message counts as none", async () => {
+  const blank = await replayResult([msgChunk("\n")]);
+  assert.equal(blank.result, "");
+  assert.equal(blank.resultSource, "none");
+  assert.ok(blank.protocolWarnings.some((w) => /without emitting any message/.test(w)));
+
+  const ran = [toolCall("t1"), toolUpdate("t1", "completed"), msgChunk("\n")];
+  const earlier = await replayResult([msgChunk("The port is 8080."), ...ran, ...ran]);
+  assert.equal(earlier.result, "The port is 8080.");
+  assert.equal(earlier.resultSource, "pre-tool-fallback");
+
+  const unfinished = await replayResult([toolCall("t1", "in_progress"), msgChunk("\n")]);
+  assert.equal(unfinished.result, "");
+  assert.equal(unfinished.resultSource, "none");
+});
+
 test("runDelegate prefers a real final message over the fallback", async () => {
   const out = await replayResult([
     msgChunk("I will make the edit."),
