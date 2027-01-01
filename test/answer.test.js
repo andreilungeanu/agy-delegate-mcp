@@ -84,6 +84,20 @@ for (const [host, tasks] of HOSTS) {
   });
 }
 
+test("two turns waiting on one session each take their own answers", async () => {
+  const { raw, delegate, answer } = await connect(false);
+  try {
+    const waiting = (await Promise.all([delegate("ask"), delegate("ask")])).map(payload);
+    assert.deepEqual(waiting.flatMap(({ asks }) => asks.map(({ id }) => id)).sort(), ["q1", "q2", "q3", "q4"]);
+    for (const [i, { asks: [{ id }] }] of waiting.entries()) {
+      const out = payload(await answer(both(Number(id.slice(1)), ["first's", "second's"][i])));
+      assert.equal(JSON.parse(out.result).replies[0].content.q1_other, ["first's", "second's"][i]);
+    }
+  } finally {
+    await raw.close();
+  }
+});
+
 test("an answer that misses, repeats or invents an id sends nothing, and the turn keeps waiting", async () => {
   const { raw, delegate, answer } = await connect(false);
   try {

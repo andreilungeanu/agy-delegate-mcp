@@ -16,6 +16,7 @@ const RETAIN_MS = 60 * 60 * 1000;
  * @typedef {{
  *   ac: AbortController, call?: Call, end?: (result: any) => void, sent?: any[], result?: any, expired: boolean,
  *   open: Set<{ asks: Map<string, Ask>, said?: string, shown: boolean, resolve: (answers?: string[]) => void }>,
+ *   handedBack: Set<string>,
  *   gathering?: NodeJS.Timeout, waiting?: NodeJS.Timeout,
  * }} Run
  */
@@ -26,13 +27,13 @@ const RETAIN_MS = 60 * 60 * 1000;
  * @param {{ waitMs?: number, gatherMs?: number }} [opts]
  */
 export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) {
-  // By session id, each run a call has left: one that asked, until its result is handed over.
-  /** @type {Map<string, Run>} */
-  const left = new Map();
+  // Each run a call has left: one that asked, until its result is handed over. Two can be on one session.
+  /** @type {Set<Run>} */
+  const left = new Set();
+  /** @param {string | undefined} sessionId */
+  const leftOn = (sessionId) => [...left].filter((run) => run.sent?.[0] === sessionId);
   // Never restarts, so a late reply cannot land on another turn's question.
   let askCount = 0;
-  /** @param {string} sessionId @param {Run} run */
-  const drop = (sessionId, run) => { if (left.get(sessionId) === run) left.delete(sessionId); };
 
   /** @param {Run} run @param {any} request @param {string[]} [answers] */
   const close = (run, request, answers) => { if (run.open.delete(request)) request.resolve(answers); };
@@ -55,7 +56,8 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
       if (request.said?.trim()) said.push(request.said.trim());
       for (const [id, ask] of request.asks) asks.push({ id, ...ask });
     }
-    left.set(sessionId, run);
+    for (const { id } of asks) run.handedBack.add(id);
+    left.add(run);
     run.waiting = setTimeout(() => expire(run), waitMs);
     run.waiting.unref?.();
     const out = { status: "waiting", sessionId, asks, ...(said.length ? { result: [...new Set(said)].join("\n\n") } : {}) };
@@ -67,7 +69,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
   const settle = (run) => {
     if (!run.end) return;
     if (run.result) {
-      if (run.sent) drop(run.sent[0], run);
+      left.delete(run);
       return run.end(run.result);
     }
     if (run.open.size) run.gathering ??= setTimeout(() => handBack(run), gatherMs);
@@ -96,7 +98,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
     /** @param {(over: Call & { signal: AbortSignal, ask: AskCaller }) => Promise<any>} work @param {Call} call */
     start(work, call) {
       /** @type {Run} */
-      const run = { ac: new AbortController(), open: new Set(), expired: false };
+      const run = { ac: new AbortController(), open: new Set(), handedBack: new Set(), expired: false };
       const followed = follow(run, call);
       work({
         signal: run.ac.signal,
@@ -115,7 +117,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
         run.result = result;
         clearTimeout(run.waiting);
         // Nobody follows: the result stays for a late reply.
-        if (!run.end && run.sent) setTimeout(drop, RETAIN_MS, run.sent[0], run).unref?.();
+        if (!run.end) setTimeout(() => left.delete(run), RETAIN_MS).unref?.();
         settle(run);
       });
       return followed;
@@ -124,14 +126,15 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
     // True while the session's turn is open and no call follows it.
     /** @param {string | undefined} sessionId */
     isLeft(sessionId) {
-      const run = sessionId === undefined ? undefined : left.get(sessionId);
-      return run !== undefined && !run.end && !run.result;
+      return sessionId !== undefined && leftOn(sessionId).some((run) => !run.end && !run.result);
     },
 
     // Every ask that was handed back needs its reply, so agy never takes silence for an answer.
     /** @param {string} sessionId @param {Reply[]} replies @param {Call} call */
     async reply(sessionId, replies, call) {
-      const run = left.get(sessionId);
+      const runs = leftOn(sessionId);
+      // An id names its run, also one that has closed since.
+      const run = runs.find(({ handedBack }) => replies.some(({ id }) => handedBack.has(id))) ?? runs.at(-1);
       if (!run || run.end) {
         throw makeError("not-waiting", run
           ? `session ${sessionId} is already working on the last reply; its result comes back in that call.`
