@@ -193,7 +193,7 @@ async function doctorWithUsage(usage, opts = {}) {
 }
 
 test("doctor deep reports each window agy usage prints, and warns from 80% used", async () => {
-  const quiet = await doctorWithUsage(agyUsage(bucket("weekly", 0.9394, "2026-12-26T21:58:16Z"), bucket("5h", 1)));
+  const quiet = await doctorWithUsage(agyUsage(bucket("weekly", 0.9394, "2026-12-26T21:58:16Z"), bucket("5h", 1, "1970-01-01T00:00:00Z")));
   assert.deepEqual(quiet.usage, {
     groups: [{ name: "Gemini Models", windows: [{ window: "7d", usedPercent: 6, resetsAt: "2026-12-26T21:58:16Z" }, { window: "5h", usedPercent: 0 }] }],
   });

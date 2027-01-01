@@ -60,7 +60,8 @@ export function describeUsage(raw, warnings) {
       const remaining = bucket.remaining_fraction;
       // 100 only when nothing is left.
       const usedPercent = Math.min(Math.round((1 - remaining) * 100), remaining > 0 ? 99 : 100);
-      const resetsAt = typeof bucket.reset_time === "string" ? bucket.reset_time : undefined;
+      // An unused window resets at the Unix epoch.
+      const resetsAt = Date.parse(bucket.reset_time) > 0 ? bucket.reset_time : undefined;
       windows.push({ window, usedPercent, ...(resetsAt ? { resetsAt } : {}) });
       const until = resetsAt ? `; it resets at ${resetsAt}` : "";
       if (remaining <= 0) warnings.push(`agy's ${window} limit for ${group.name} is used up${until}.`);
