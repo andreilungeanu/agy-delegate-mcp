@@ -1,5 +1,6 @@
 import process from "node:process";
 import { statSync } from "node:fs";
+import path from "node:path";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
 import { DEFAULT_HARD_CAP_MS, SessionSupervisor } from "./session-supervisor.js";
 import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
@@ -39,19 +40,19 @@ function assertSpec(spec) {
 // Required: under npx or a plugin the server's cwd is a cache directory or the user's home, the
 // wrong tree for an auto-approved agent. Must exist: the agent's first write would create it, so a
 // typo would start a parallel empty tree.
+function assertDirectory(name, dir) {
+  let stat;
+  try { stat = statSync(dir); } catch {
+    throw makeError("invalid-workspace", `${name} ${dir} does not exist. Create it first, or point at an existing directory.`);
+  }
+  if (!stat.isDirectory()) throw makeError("invalid-workspace", `${name} ${dir} is not a directory.`);
+}
+
 function assertWorkspace(workspace) {
   if (typeof workspace !== "string" || workspace.trim() === "") {
     throw makeError("invalid-workspace", "workspace is required. Name the directory the agent should work in.");
   }
-  let stat;
-  try {
-    stat = statSync(workspace);
-  } catch {
-    throw makeError("invalid-workspace", `workspace ${workspace} does not exist. Create it first, or point at an existing directory.`);
-  }
-  if (!stat.isDirectory()) {
-    throw makeError("invalid-workspace", `workspace ${workspace} is not a directory.`);
-  }
+  assertDirectory("workspace", workspace);
 }
 
 // JSON-RPC's invalid request, unknown method and invalid params: agy did not start the prompt.
@@ -62,7 +63,7 @@ const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:re
 
 /**
  * @param {{
- *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string,
+ *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string, additionalDirectories?: string[],
  *   model?: string, effort?: string,
  *   contextFiles?: string[], clientFactory?: (opts: any) => any,
  *   handshakeMs?: number, hardCapMs?: number,
@@ -77,7 +78,7 @@ const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:re
  * }} [opts]
  */
 export async function runDelegate({
-  spec, mode = "agent", resumeSessionId, workspace,
+  spec, mode = "agent", resumeSessionId, workspace, additionalDirectories,
   model, effort, contextFiles, clientFactory,
   handshakeMs, hardCapMs,
   onSessionReady, onPromptSent, onTurnEnd, onProgress, progressThrottleMs = 2000,
@@ -99,6 +100,9 @@ export async function runDelegate({
   }
   // Before the spawn: validating later costs a process, a handshake and a billed turn.
   assertWorkspace(workspace);
+  // agy gets them as paths of its own, so a relative one is read against workspace, as contextFiles are.
+  const directories = (additionalDirectories ?? []).filter((dir) => dir.trim()).map((dir) => path.resolve(workspace, dir));
+  for (const dir of directories) assertDirectory("additional directory", dir);
   assertSpec(spec);
   const agyMode = AGY_MODE[mode];
   if (!agyMode) throw makeError("invalid-mode", `mode must be agent, plan or ask; got ${JSON.stringify(mode)}.`);
@@ -111,6 +115,7 @@ export async function runDelegate({
   let nobodyAnswered = false;
   const client = make({
     cwd: workspace,
+    additionalDirectories: directories,
     ask: ask && (async (questions, { turnOver }) => {
       const answers = await ask(questions, { said: state.textBeforeQuestion(), turnOver });
       if (answers) return answers;

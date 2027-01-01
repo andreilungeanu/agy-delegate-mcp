@@ -44,11 +44,11 @@ export class AcpClient extends EventEmitter {
   /**
    * ask answers agy's questions mid-turn, or resolves to nothing; without it agy ends its turn on one.
    * @param {{
-   *   spawnSpec?: any, cwd?: string, registry?: import("./proc.js").ChildRegistry,
+   *   spawnSpec?: any, cwd?: string, additionalDirectories?: string[], registry?: import("./proc.js").ChildRegistry,
    *   ask?: (questions: import("./question-form.js").Question[], context: { toolCallId?: string, turnOver: AbortSignal }) => Promise<string[] | undefined>,
    * }} [opts]
    */
-  constructor({ spawnSpec, cwd, registry = children, ask } = {}) {
+  constructor({ spawnSpec, cwd, additionalDirectories = [], registry = children, ask } = {}) {
     super();
     this.ask = ask;
     this._asking = 0;
@@ -61,6 +61,7 @@ export class AcpClient extends EventEmitter {
     // agy treats its process directory as part of the workspace: started elsewhere, it ran git
     // status there (measured, agy 1.5.14).
     this.cwd = cwd;
+    this._roots = additionalDirectories.length ? { additionalDirectories } : {};
     // The stderr tail an exit error quotes; not counted as activity.
     this.stderrBuffer = "";
     /** @type {Promise<boolean> | null} */
@@ -153,13 +154,13 @@ export class AcpClient extends EventEmitter {
   }
   /** @param {string} cwd */
   async newSession(cwd) {
-    const res = this._captureSession(await this._setup("session/new", { cwd, mcpServers: [] }));
+    const res = this._captureSession(await this._setup("session/new", { cwd, ...this._roots, mcpServers: [] }));
     if (typeof res?.sessionId === "string") this._sessions.add(res.sessionId);
     return res;
   }
   // resume reopens a session without replaying it, and rejects an id agy has never seen.
   async resumeSession(sessionId, cwd) {
-    const res = this._captureSession(await this._setup("session/resume", { sessionId, cwd, mcpServers: [] }));
+    const res = this._captureSession(await this._setup("session/resume", { sessionId, cwd, ...this._roots, mcpServers: [] }));
     this._sessions.add(sessionId);
     return res;
   }

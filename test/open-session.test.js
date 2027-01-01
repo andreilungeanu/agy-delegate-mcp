@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
+import path from "node:path";
+import { tmpdir } from "node:os";
+import { AcpClient } from "../src/acp-client.js";
 import {
   runDelegate, stubClient, fakeFactory, tappedFactory, startupRaceFactory, rpcError, AGY_LEVELS,
   modelOptionsFactory,
@@ -276,3 +279,26 @@ for (const [label, listSessions] of [
     assert.equal(newSessions, 0, "a failed resume must not silently spend a fresh session");
   });
 }
+
+test("additional directories reach agy as absolute paths on a new session and a resume, and must exist", async () => {
+  const sent = [];
+  const clientFactory = (opts) => {
+    const client = new AcpClient({ ...opts, spawnSpec: fakeFactory().spawnSpec });
+    const start = client.start.bind(client);
+    client.start = async () => {
+      await start();
+      const request = client.peer.request.bind(client.peer);
+      client.peer.request = (method, params) => { if (/^session\/(new|resume)$/.test(method)) sent.push([method, params.additionalDirectories]); return request(method, params); };
+    };
+    return client;
+  };
+  const run = (extra) => runDelegate({ spec: "task", workspace: process.cwd(), clientFactory, ...extra });
+  const { sessionId } = await run({ additionalDirectories: ["test", ""] });
+  await run({ additionalDirectories: [tmpdir()], resumeSessionId: sessionId });
+  await run({ additionalDirectories: [] });
+  // The fake agent knows no earlier session, so the resume falls back to a new one.
+  const other = [path.resolve(tmpdir())];
+  assert.deepEqual(sent, [["session/new", [path.resolve("test")]], ["session/resume", other], ["session/new", other], ["session/new", undefined]]);
+  await assert.rejects(run({ additionalDirectories: ["no-such-dir"] }), (err) => err.reason === "invalid-workspace" && /no-such-dir does not exist/.test(err.message));
+  assert.equal(sent.length, 4);
+});

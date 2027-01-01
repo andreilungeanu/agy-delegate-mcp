@@ -76,6 +76,7 @@ export const delegateInputSchema = z.object({
   mode: z.enum(["agent", "plan", "ask"]).default("agent").describe("agent implements, plan returns a plan, ask answers. plan and ask instruct agy; they do not limit it."),
   resumeSessionId: z.string().trim().optional().describe("The session to continue, or the task id of a delegate run as an MCP task."),
   workspace: z.string().trim().min(1, "workspace must not be blank").describe("Absolute path of the directory to work in, the smallest existing one that holds the task's files. agy can reach beyond it."),
+  additionalDirectories: z.array(z.string()).optional().describe("More existing directories the task spans, such as a second repository. Pass them again on a resume."),
   model: z.string().trim().min(1, "model must be a non-empty string").optional().describe(`Base model id without a level suffix, such as ${DEFAULT_MODEL}, the default for a new session. A resume keeps its model. doctor deep:true lists the ids.`),
   // Open string: a model's levels are known only once it is selected, and are validated then.
   effort: z.string().trim().min(1).optional().describe("agy's thinking level, such as low or high; unrelated to your own. Levels differ per model, and one that is not on offer fails before the prompt."),
@@ -150,7 +151,7 @@ export async function runDelegateTool({
   args, ctx, runDelegate, inFlight, seenSessions = new Set(),
   signal = ctx?.mcpReq?.signal, onProgress = progressNotifier(ctx), onPromptSent, onTurnEnd, ask,
 }) {
-  const { spec, mode, resumeSessionId, workspace, model, effort, contextFiles } = args;
+  const { spec, mode, resumeSessionId, workspace, additionalDirectories, model, effort, contextFiles } = args;
 
   let capturedSessionId;
   let handle;
@@ -161,6 +162,7 @@ export async function runDelegateTool({
       // Blank is no resume: hosts fill optional fields with "".
       resumeSessionId: resumeSessionId || undefined,
       workspace,
+      additionalDirectories,
       model,
       effort,
       contextFiles,
