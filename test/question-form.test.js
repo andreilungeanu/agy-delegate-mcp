@@ -16,6 +16,12 @@ test("agy's form reads as its questions, options and recommendation", () => {
   ]);
 });
 
+test("more than nine questions read in agy's order", () => {
+  const keys = ["q1", "q1_other", "q10", "q10_other", "q11", "q2", "q2_other"];
+  const fields = readForm({ properties: Object.fromEntries(keys.map((key) => [key, { type: "string", title: key }])) });
+  assert.deepEqual(fields?.map((field) => field.key), ["q1", "q2", "q10", "q11"]);
+});
+
 test("an answer picks options by their text, and anything else goes to the free-text field", () => {
   const fields = readForm(SCHEMA);
   for (const [answers, content] of [

@@ -14,7 +14,9 @@ export function readForm(schema) {
   if (!properties || typeof properties !== "object") return null;
   /** @type {Field[]} */
   const fields = [];
-  for (const [key, field] of Object.entries(properties)) {
+  // agy lists its fields as text, so q10 comes ahead of q2.
+  const number = (/** @type {string} */ key) => Number(/^q(\d+)$/.exec(key)?.[1] ?? 0);
+  for (const [key, field] of Object.entries(properties).sort(([a], [b]) => number(a) - number(b))) {
     if (key.endsWith("_other") && Object.hasOwn(properties, key.slice(0, -"_other".length))) continue;
     const multi = field?.type === "array";
     if (!multi && field?.type !== "string") return null;
