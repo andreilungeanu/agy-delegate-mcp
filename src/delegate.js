@@ -4,7 +4,7 @@ import path from "node:path";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
 import { DEFAULT_HARD_CAP_MS, SessionSupervisor } from "./session-supervisor.js";
 import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
-import { isTerminalToolStatus, makeTurnState } from "./turn-state.js";
+import { isSubagentCall, isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError, rpcNote } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
 import { buildResult, fmtDuration, isTokenCount, sharedFields } from "./result.js";
@@ -192,10 +192,13 @@ export async function runDelegate({
     // One session per agy process today; the check keeps another session's frames out regardless.
     if (sessionId && typeof u?.sessionId === "string" && u.sessionId !== sessionId) return;
     const up = u?.update || {};
+    const subagent = isSubagentCall(up.toolCallId, sessionId);
     state.lastFrameAt = Date.now();
     state.usageAfterActivity = up.sessionUpdate === "usage_update";
-    state.noteModelError(up);
-    state.noteReply(up);
+    if (!subagent) {
+      state.noteModelError(up);
+      state.noteReply(up);
+    }
     if (up.sessionUpdate === "usage_update" && isTokenCount(up.used) && isTokenCount(up.size) && up.size > 0) {
       state.contextUsage = { used: up.used, size: up.size };
     }
@@ -211,8 +214,9 @@ export async function runDelegate({
       // An artifact is agy's own file (the plan, in its brain directory), not a workspace edit.
       const input = up.rawInput ?? up.args;
       const isArtifact = state.recordToolCall(up, state.recordArtifact(input, { kind: up.kind, sessionId }));
+      if (subagent) state.noteSubagentCall(up.toolCallId, up.status);
       if (up.sessionUpdate === "tool_call") {
-        state.startTool(up.toolCallId, up.status, up.name ?? up.title);
+        if (!subagent) state.startTool(up.toolCallId, up.status, up.name ?? up.title);
         const label = String(up.title || up.kind || "tool");
         const path = up.locations?.[0]?.path;
         // One line of at most 200 characters for progress and errors: a command's title is its whole
@@ -223,14 +227,14 @@ export async function runDelegate({
         state.lastToolLabel = (label + (path && !named ? " — " + path : "")).replace(/\s+/g, " ").trim().slice(0, 200);
         if (up.toolCallId != null) state.toolLabels.set(up.toolCallId, state.lastToolLabel);
         try { onProgress?.(("running: " + state.lastToolLabel).slice(0, 200)); } catch {}
-      } else {
+      } else if (!subagent) {
         state.updateToolStatus(up.toolCallId, up.status);
         // agy closed the call itself, so a refused steer has nothing to reopen.
         if (isTerminalToolStatus(up.status)) {
           for (const [i, ids] of closedBySteer.entries()) closedBySteer[i] = ids.filter((id) => id !== up.toolCallId);
         }
       }
-      if (input?.IsDaemon === true) state.markDaemon(up.toolCallId);
+      if (input?.IsDaemon === true && !subagent) state.markDaemon(up.toolCallId);
       // The opening frame's questions win; an update fills them in when it had none.
       if (state.isQuestion(up.toolCallId) && (up.sessionUpdate === "tool_call" || !state.questions.has(up.toolCallId))) {
         state.recordQuestions(up.toolCallId, (up.rawInput ?? up.args)?.questions);

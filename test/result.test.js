@@ -498,6 +498,18 @@ test("a report is whole when the background command ends in the middle of it", a
   assert.equal(out.result, "The bug is in calc.js.\n\nThe build finished.");
 });
 
+test("a subagent's forwarded calls leave agy's message whole, and count in execution", async () => {
+  const id = "70415d0d-2cdf-4b6c-b454-3b45d75c086c:f2a1";
+  const out = await replayResult([
+    usageFrame, { ...toolCall("s1", "in_progress"), name: "invoke_subagent" }, toolUpdate("s1", "completed"),
+    msgChunk("The bug is ", "step-3"), runCommand(id, "npm test"), msgChunk("in calc.js.", "step-3"), usageFrame,
+    runCommand(id, "npm test", "completed", 0), msgChunk("\n\nThe subagent agrees.", "step-5"), usageFrame,
+  ]);
+  assert.equal(out.result, "The bug is in calc.js.\n\nThe subagent agrees.");
+  assert.deepEqual(out.execution.commands, [{ command: "npm test", exitCode: 0 }]);
+  assert.equal(out.protocolWarnings, undefined);
+});
+
 test("a cancel while only a background command runs returns the report agy had given", async () => {
   const out = await runDelegate({
     spec: "fix it", workspace: process.cwd(),

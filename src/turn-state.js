@@ -48,6 +48,15 @@ const MODEL_ERROR = /^\n⚠ (?:agent executor error: )?([\s\S]+)\n$/;
 // Tools whose work reports back in a later message, with no tool call in between.
 const REPORTS_LATER = /^(?:invoke_subagent|manage_subagents|send_message|schedule|swarm|run_workflow)$/;
 
+// agy forwards a subagent's calls on the main session, their ids led by the subagent's own session id
+// (measured, agy 1.6.7).
+const SUBAGENT_CALL = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}):/i;
+/** @param {any} toolCallId @param {string | undefined} sessionId */
+export const isSubagentCall = (toolCallId, sessionId) => {
+  const owner = SUBAGENT_CALL.exec(String(toolCallId))?.[1];
+  return owner !== undefined && owner.toLowerCase() !== sessionId?.toLowerCase();
+};
+
 // The single declaration of what a turn accumulates.
 function freshFields() {
   return {
@@ -71,6 +80,8 @@ function freshFields() {
     sawToolCall: false,
     collectingPostToolResult: false,
     activeToolCalls: new Set(),
+    // The same for subagents' calls, which neither end nor interrupt what agy itself says.
+    subagentCalls: new Set(),
     // Commands agy started with IsDaemon (a dev server): they run until agy exits, so they hold
     // neither the turn nor the final message.
     daemons: new Set(),
@@ -184,6 +195,11 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     // Uncapped: a cap would return a partial answer as the whole one.
     appendResult(text) {
       state.resultChunks.push(text);
+    },
+
+    noteSubagentCall(toolCallId, status) {
+      if (isTerminalToolStatus(status)) state.subagentCalls.delete(toolCallId);
+      else state.subagentCalls.add(toolCallId);
     },
 
     startTool(toolCallId, status, name) {
