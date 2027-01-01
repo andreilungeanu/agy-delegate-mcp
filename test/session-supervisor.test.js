@@ -63,6 +63,28 @@ test("handshake exit rejects promptly", async () => {
   assert.ok(Date.now() - start < 2000, "expected fail-fast handshake exit");
 });
 
+test("an agent that closes its output and stays running ends the turn, and is stopped", { skip: process.platform === "win32" && "a Node stub cannot close its stdout on Windows" }, async () => {
+  let client;
+  const create = stubFactory("closed-output-stub.js");
+  await assert.rejects(
+    () => runDelegate({
+      spec: "task",
+      mode: "agent",
+      workspace: process.cwd(),
+      clientFactory: () => (client = create()),
+      handshakeMs: 10000,
+      hardCapMs: 6000,
+    }),
+    (err) => {
+      assert.equal(err.reason, "agent-exit");
+      assert.match(err.message, /^agent closed its output and kept running: writer-crashed/);
+      assert.match(err.message, /sess-closed/);
+      return true;
+    }
+  );
+  assert.ok(client.child.exitCode !== null || client.child.signalCode !== null, "the agent outlived the turn");
+});
+
 test("handshake hang rejects via the handshake deadline", async () => {
   const start = Date.now();
   await assert.rejects(

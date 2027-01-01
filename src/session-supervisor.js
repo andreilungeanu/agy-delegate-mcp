@@ -1,3 +1,4 @@
+import { exitMessage } from "./acp-client.js";
 import { makeError } from "./errors.js";
 
 export const DEFAULT_HARD_CAP_MS = 6 * 60 * 60 * 1000;
@@ -20,13 +21,7 @@ export class SessionSupervisor {
     this._guardReject = null;
     this._onActivity = () => { this.lastActivityAt = Date.now(); };
     this._onSetupCancel = () => this._trip("cancelled-in-setup", "cancelled before the prompt was sent");
-    this._onExit = (info) => {
-      this._trip(
-        "agent-exit",
-        // stderr kept whole, as in acp-client.js.
-        `agent exited (code=${info.code}${info.signal ? ", signal=" + info.signal : ""})${info.stderr ? ": " + String(info.stderr) : ""}`
-      );
-    };
+    this._onExit = (info) => this._trip("agent-exit", exitMessage(info));
   }
 
   setSessionId(sessionId) {

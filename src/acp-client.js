@@ -8,6 +8,8 @@ import { VERSION } from "./version.js";
 import { makeError } from "./errors.js";
 
 const STDERR_CAP = 64 * 1024;
+// How long an agent that closed its output may take to exit by itself, which tells the exit code.
+const OUTPUT_CLOSED_MS = 1000;
 // How long a graceful stop gives agy to exit by itself before the kill. agy took 200–400 ms.
 export const GRACEFUL_STOP_MS = 2000;
 
@@ -42,6 +44,13 @@ let settleSeq = 0;
 /** @returns {Promise<{ ok: true, value: any, seq: number } | { ok: false, error: any, seq: number }>} */
 export function stampSettlement(promise) {
   return promise.then((value) => ({ ok: true, value, seq: ++settleSeq }), (error) => ({ ok: false, error, seq: ++settleSeq }));
+}
+
+// The whole of the (capped) stderr: why the agent died can sit anywhere in it.
+/** @param {{ code: number | null, signal: string | null, stderr: string, outputClosed?: boolean }} info */
+export function exitMessage({ code, signal, stderr, outputClosed }) {
+  const how = outputClosed ? "closed its output and kept running" : `exited (code=${code}${signal ? `, signal=${signal}` : ""})`;
+  return `agent ${how}${stderr ? `: ${stderr}` : ""}`;
 }
 
 export class AcpClient extends EventEmitter {
@@ -100,20 +109,20 @@ export class AcpClient extends EventEmitter {
     this.child.stdin.on("error", () => {});
     this.child.stdout.on("error", () => {});
     // Both 'exit' and 'close' land here; the transition the first one takes refuses the second.
-    const emitExit = (code, signal) => {
+    const emitExit = (code, signal, outputClosed = false) => {
       if (!this._advance("exit")) return;
-      const stderr = this.stderrBuffer;
-      const err = makeError(
-        "agent-exit",
-        // All of the (capped) stderr: the reason the agent died can sit anywhere in it.
-        `agent exited (code=${code}${signal ? ", signal=" + signal : ""})${stderr ? ": " + String(stderr) : ""}`
-      );
+      const info = { code, signal, stderr: this.stderrBuffer, outputClosed };
       // exit + rejectAllPending both settle the same Promise.race; second rejection is intentional.
-      this.peer?.rejectAllPending(err);
-      this.emit("exit", { code, signal, stderr });
+      this.peer?.rejectAllPending(makeError("agent-exit", exitMessage(info)));
+      this.emit("exit", info);
     };
     this.child.once("exit", emitExit);
     this.child.once("close", emitExit);
+    // No reply can come once stdout is closed, so an agent that stays running then counts as gone. A
+    // stop closes it too, and settles what is pending itself.
+    this.child.stdout.once("close", () => {
+      setTimeout(() => { if (!this._stopping) emitExit(null, null, true); }, OUTPUT_CLOSED_MS).unref();
+    });
     this.router = null;
     this.peer = new JsonRpcPeer(this.child.stdout, this.child.stdin, {
       onNotification: (method, params) => {
