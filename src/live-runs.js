@@ -141,6 +141,10 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS } = {}) 
           ? `session ${sessionId} is already working on the last reply; its result comes back in that call.`
           : `nothing is waiting for a reply on session ${sessionId}. Continue it with delegate and resumeSessionId.`);
       }
+      if (run.result && replies.length && !replies.some(({ id }) => run.handedBack.has(id))) {
+        const kept = runs.filter((left) => left.result).flatMap(({ handedBack }) => [...handedBack]);
+        throw makeError("invalid-replies", `${replies.map(({ id }) => `${id} is not open`).join("; ")}. The turn ended; reply to ${kept.join(" or ")} for its result.`);
+      }
       const shown = [...run.open].filter((request) => request.shown);
       if (shown.length) {
         const byId = new Map(replies.map((reply) => [reply.id, reply]));

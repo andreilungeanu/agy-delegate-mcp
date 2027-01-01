@@ -111,6 +111,19 @@ test("an id nobody gave out is checked against the turn that still waits, not on
   }
 });
 
+test("an id nobody gave out takes no kept result", async () => {
+  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ waitMs: 50 }) });
+  try {
+    const ids = (await Promise.all([delegate("ask"), delegate("ask")])).map((out) => payload(out).asks[0].id);
+    assert.ok(await agentGone());
+    assert.match((await answer([{ id: "q9", answer: "x" }])).content[0].text, /^answer failed \[invalid-replies\]: q9 is not open\. The turn ended; reply to q1 or q2 or q3 or q4 for its result\.$/);
+    for (const id of ids) assert.ok(payload(await answer(both(Number(id.slice(1))))).questions);
+    assert.match((await answer([{ id: "q9", answer: "x" }])).content[0].text, /^answer failed \[not-waiting\]/);
+  } finally {
+    await raw.close();
+  }
+});
+
 test("an answer that misses, repeats or invents an id sends nothing, and the turn keeps waiting", async () => {
   const { raw, delegate, answer } = await connect(false);
   try {
