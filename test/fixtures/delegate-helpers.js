@@ -111,7 +111,8 @@ export const replayFactory = (updates) => () => {
   return client;
 };
 
-export const msgChunk = (text) => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+// agy 1.6.7 gives each reply a messageId of its own, step-1, step-3 and so on.
+export const msgChunk = (text, messageId) => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text }, ...(messageId ? { messageId } : {}) });
 
 export const toolCall = (toolCallId, status = "pending") => ({ sessionUpdate: "tool_call", toolCallId, title: "tool", status });
 export const toolUpdate = (toolCallId, status) => ({ sessionUpdate: "tool_call_update", toolCallId, status });

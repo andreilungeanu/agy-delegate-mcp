@@ -45,11 +45,18 @@ function progressStream(prefix, onProgress, throttleMs) {
 // used-up quota reads "Individual quota reached. …" (measured, agy 1.6.7). Both line breaks are part of it,
 // so an answer that quotes one is not taken for it.
 const MODEL_ERROR = /^\n⚠ (?:agent executor error: |(?=\S+ quota reached))([\s\S]+)\n$/;
+// Tools whose work reports back in a later message, with no tool call in between.
+const REPORTS_LATER = /^(?:invoke_subagent|manage_subagents|send_message|schedule|swarm|run_workflow)$/;
 
 // The single declaration of what a turn accumulates.
 function freshFields() {
   return {
     resultChunks: [],
+    // The id of the message being streamed; agy 1.5 sends none.
+    messageId: undefined,
+    // Set by a steer and by work that reports after its call (a subagent, a timer, a daemon, a command in
+    // the background): agy then speaks several times, and each message counts.
+    severalMessages: false,
     // Text a later tool call superseded: usually a preamble, but it can be the whole answer when
     // agy replies and then runs one more command. Handed back, labelled, only when nothing else is.
     discardedResult: "",
@@ -129,6 +136,14 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       state.resultChunks.length = 0;
     },
 
+    // A second message with no tool call in between replaces the first: agy threw that reply away (a
+    // dropped stream, the output limit, a malformed call) and asked its model again (measured, agy 1.6.7).
+    startMessage(id) {
+      if (id === undefined || id === state.messageId) return;
+      if (state.messageId !== undefined && !state.severalMessages) state.resultChunks.length = 0;
+      state.messageId = id;
+    },
+
     // Uncapped: a cap would return a partial answer as the whole one.
     appendResult(text) {
       state.resultChunks.push(text);
@@ -136,6 +151,7 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
 
     startTool(toolCallId, status, name) {
       if (toolCallId != null && name) state.toolNames.set(toolCallId, String(name));
+      if (REPORTS_LATER.test(name)) state.severalMessages = true;
       state.unfinishedToolText = "";
       state.sawToolCall = true;
       state.collectingPostToolResult = false;
@@ -154,6 +170,7 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     markDaemon(toolCallId) {
       if (!state.activeToolCalls.delete(toolCallId)) return;
       state.daemons.add(toolCallId);
+      state.severalMessages = true;
       if (state.activeToolCalls.size > 0) return;
       state.collectingPostToolResult = true;
       if (state.unfinishedToolText) state.appendResult(state.unfinishedToolText);
@@ -260,12 +277,17 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
         state.toolCallRecords = new Map([...state.toolCallRecords].map(([k, v]) => [k === id ? Symbol() : k, v]));
         rec = undefined;
       }
-      rec ??= {};
+      rec ??= { startedAt: Date.now() };
       if (isArtifact) rec.artifact = true;
       if (typeof up.kind === "string" && up.kind) rec.kind = up.kind;
       if (typeof up.title === "string" && up.title) rec.title = up.title;
       if (typeof up.rawInput?.CommandLine === "string") rec.command = up.rawInput.CommandLine;
       if (Number.isInteger(up.rawOutput?.exit_code)) rec.exitCode = up.rawOutput.exit_code;
+      // agy moves a command that outlasts WaitMsBeforeAsync to the background.
+      if (rec.command !== undefined && isTerminalToolStatus(up.status) && !isTerminalToolStatus(rec.status)
+        && Date.now() - rec.startedAt >= (up.rawInput?.WaitMsBeforeAsync ?? 0)) {
+        state.severalMessages = true;
+      }
       if (typeof up.status === "string"
         && (up.sessionUpdate === "tool_call" || isTerminalToolStatus(up.status) || !isTerminalToolStatus(rec.status))) {
         rec.status = up.status;

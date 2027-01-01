@@ -437,6 +437,62 @@ test("a blank last message counts as none", async () => {
   assert.equal(unfinished.resultSource, "none");
 });
 
+const usageFrame = { sessionUpdate: "usage_update", used: 12, size: 1000 };
+
+test("a reply agy broke off and began again is left out of the result", async () => {
+  const again = [msgChunk("The answer ", "step-3"), msgChunk("is fo", "step-3"), usageFrame, msgChunk("\n\nThe answer is ", "step-5"), msgChunk("42.", "step-5"), usageFrame];
+  assert.equal((await replayResult(again)).result, "The answer is 42.");
+  assert.equal((await replayResult([runCommand("c1", "npm test"), runCommand("c1", "npm test", "completed", 0), ...again])).result, "The answer is 42.");
+});
+
+const twoMessages = [msgChunk("It runs.", "step-3"), usageFrame, msgChunk("\n\nIt said 77.", "step-5"), usageFrame];
+
+test("a message before a subagent's or a daemon's report stays in the result", async () => {
+  const subagent = [{ ...toolCall("s1", "in_progress"), name: "invoke_subagent" }, toolUpdate("s1", "completed")];
+  for (const started of [subagent, [startDaemon("d1", "npm run dev")]]) {
+    assert.equal((await replayResult([...started, ...twoMessages])).result, "It runs.\n\nIt said 77.");
+  }
+});
+
+test("a message before agy's report on a command it moved to the background stays in the result", async () => {
+  const command = (status, exitCode) => {
+    const frame = runCommand("c1", "npm test", status, exitCode);
+    return { ...frame, rawInput: { ...frame.rawInput, WaitMsBeforeAsync: 20 } };
+  };
+  const out = await runDelegate({
+    spec: "do it", workspace: process.cwd(),
+    clientFactory: () => {
+      const client = stubClient("sess-bg");
+      const emit = (update) => client.emit("update", { update });
+      client.prompt = async () => {
+        emit(command("in_progress"));
+        await new Promise((r) => setTimeout(r, 40));
+        for (const update of [command("completed", 0), ...twoMessages]) emit(update);
+        return { stopReason: "end_turn" };
+      };
+      return client;
+    },
+  });
+  assert.equal(out.result, "It runs.\n\nIt said 77.");
+});
+
+test("a message before a steer's answer stays in the result", async () => {
+  const steered = await runDelegate({
+    spec: "do it", workspace: process.cwd(),
+    clientFactory: () => {
+      const client = steeredStub("sess-two");
+      const emit = (update) => client.emit("update", { update });
+      client.prompt = async () => {
+        emit(msgChunk("The port is 8080.", "step-1"));
+        client.queueSteer(new Promise((resolve) => setTimeout(() => { emit(msgChunk("\n\nAnd the host is local.", "step-3")); resolve({ stopReason: "end_turn" }); }, 20)));
+        return { stopReason: "end_turn" };
+      };
+      return client;
+    },
+  });
+  assert.equal(steered.result, "The port is 8080.\n\nAnd the host is local.");
+});
+
 test("runDelegate prefers a real final message over the fallback", async () => {
   const out = await replayResult([
     msgChunk("I will make the edit."),

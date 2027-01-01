@@ -136,6 +136,7 @@ export async function runDelegate({
   /** @type {any[][]} */
   const closedBySteer = [];
   const onSteer = () => {
+    state.severalMessages = true;
     const ids = state.openQuestionCalls();
     for (const id of ids) state.updateToolStatus(id, "completed");
     closedBySteer.push(ids);
@@ -237,6 +238,7 @@ export async function runDelegate({
     }
     if (up.sessionUpdate === "agent_message_chunk" && up.content?.text) {
       const text = up.content.text;
+      state.startMessage(up.messageId);
       if (state.collectingResult()) state.appendResult(text);
       else if (state.activeToolCalls.size > 0) state.unfinishedToolText += text;
       state.messages.push(text);
