@@ -1058,6 +1058,16 @@ test("a turn agy ends on an exhausted quota fails as quota-exceeded, with what i
   });
 });
 
+test("a session holding an image Google refuses is not offered for a resume", async () => {
+  const refused = "Error 400, Message: Unable to process input: the file or media data is empty, corrupted, or malformed., Status: INVALID_ARGUMENT, Details: [map[reason:INVALID_MEDIA]]";
+  await assert.rejects(replayResult([modelError(refused)]), (err) => {
+    assert.equal(err.reason, "agent-error");
+    assert.match(err.message, /INVALID_MEDIA.*Start a new session without that file: sess-replay/);
+    assert.doesNotMatch(err.message, /Resume with/);
+    return true;
+  });
+});
+
 test("a turn that fails after agy's report carries the report in details", async () => {
   await assert.rejects(replayResult([
     stepEnds, runCommand("c1", "npm run build"), msgChunk("Fixed calc.js.", "step-3"), stepEnds,

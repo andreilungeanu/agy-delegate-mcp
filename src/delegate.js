@@ -64,6 +64,9 @@ const REFUSED = new Set([-32600, -32601, -32602]);
 // In agy's message when Google refuses a model call over quota (HTTP 429).
 const QUOTA_ERROR = /RESOURCE_EXHAUSTED|QUOTA_(?:EXCEEDED|EXHAUSTED)|quota (?:reached|exceeded|exhausted|limit)|(?:exceeded|exhausted) your (?:current )?quota/i;
 
+// agy sends a session's images again with every turn, so one Google refuses fails them all (measured, agy 1.6.7).
+const REFUSED_MEDIA = /\bINVALID_MEDIA\b/;
+
 /**
  * @param {{
  *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string, additionalDirectories?: string[],
@@ -466,7 +469,9 @@ export async function runDelegate({
     }
     // Any failure after the session opens leaves a live session, unknown-model and effort included.
     if (resumeError) notes.push(` Note: ${resumeNote()}`);
-    if (sessionId) notes.push(` Resume with resumeSessionId ${sessionId}.`);
+    if (sessionId && reason === "agent-error" && REFUSED_MEDIA.test(err.message)) {
+      notes.push(` Start a new session without that file: ${sessionId} sends it again on every turn.`);
+    } else if (sessionId) notes.push(` Resume with resumeSessionId ${sessionId}.`);
     if (isTimeout) {
       notes.push(" agy does not stream shell output over ACP, so a long-running command emits"
         + " nothing until it exits. Split the command, run it in the background and poll, or raise AGY_DELEGATE_HARD_CAP_MS.");
