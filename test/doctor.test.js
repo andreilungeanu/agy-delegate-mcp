@@ -223,12 +223,13 @@ test("doctor deep warns from exactly 80% used, and says 100% only when nothing i
   assert.deepEqual(at.warnings, ["agy's 7d usage for Gemini Models is at 80%."]);
 });
 
-test("reading the usage does not set off agy's own update", async (t) => {
+test("reading the usage does not set off agy's own update, whatever the environment says", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "agy-usage-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const launcher = join(dir, "agy.cjs");
   writeFileSync(launcher, "console.log(JSON.stringify({ command: { data: { off: process.env.AGY_CLI_DISABLE_AUTO_UPDATE } } }))");
-  assert.deepEqual(await readAgyUsage({ command: launcher, args: ["acp"] }), { off: "true" });
+  const env = { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: "false" };
+  assert.deepEqual(await readAgyUsage({ command: launcher, args: ["acp"], options: { env } }), { off: "true" });
 });
 
 test("a character agy's usage splits over two chunks stays whole", async (t) => {
