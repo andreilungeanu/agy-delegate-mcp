@@ -31,12 +31,12 @@ test("listSessions returns 20 and counts the rest", async () => {
 
 test("listSessions stops agy when the listing fails, hangs or is aborted", async () => {
   for (const [list, opts, expected] of [
-    [() => { throw rpcError(-32603, "broken"); }, {}, /broken/],
-    [() => new Promise(() => {}), { timeoutMs: 30 }, /timeout after 30ms/],
-    [() => new Promise(() => {}), { signal: AbortSignal.timeout(30) }, /aborted/],
+    [() => { throw rpcError(-32603, "broken"); }, () => ({}), /broken/],
+    [() => new Promise(() => {}), () => ({ timeoutMs: 30 }), /timeout after 30ms/],
+    [() => new Promise(() => {}), () => ({ signal: AbortSignal.timeout(30) }), /aborted/],
   ]) {
     const seen = {};
-    await assert.rejects(listSessions({ workspace: ".", clientFactory: factory(list, seen), ...opts }), expected);
+    await assert.rejects(listSessions({ workspace: ".", clientFactory: factory(list, seen), ...opts() }), expected);
     assert.equal(seen.stopped, true);
   }
 });

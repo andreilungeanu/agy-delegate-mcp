@@ -139,6 +139,18 @@ test("runDelegateTool tags a failure with its reason so callers need not parse p
   assert.match(result.content[0].text, /^delegate failed \[hard-cap\]: Session hard-cap exceeded/);
 });
 
+test("runDelegateTool passes every input on to runDelegate", async () => {
+  const args = delegateInputSchema.parse({
+    spec: "x", mode: "plan", resumeSessionId: "s", workspace: ".", additionalDirectories: ["../b"],
+    model: "m", effort: "low", contextFiles: ["a.md"],
+  });
+  assert.deepEqual(Object.keys(args).sort(), Object.keys(delegateInputSchema.shape).sort());
+  let seen;
+  const runDelegate = async (opts) => { seen = opts; return { result: "ok", sessionId: "s" }; };
+  await runDelegateTool({ args, ctx: {}, runDelegate, inFlight: new Map() });
+  for (const [name, value] of Object.entries(args)) assert.deepEqual(seen[name], value, name);
+});
+
 test('delegate tool rejects empty model before runDelegate is called', async () => {
   let called = false;
   const runDelegate = async () => {
