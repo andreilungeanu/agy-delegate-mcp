@@ -31,11 +31,11 @@ for an hour.
 | `plan` | `{path, overview?, detail?}` in `plan` mode; `detail` is the plan's markdown. |
 | `generatedImages` | Images agy made, in its own folder. Copy them where they belong. |
 | `artifacts` | Other files agy wrote for itself, `{path, summary?}[]`. |
-| `filesReportedByEditTools` | Files the edit tools reported. Shell edits are missing, so the git diff decides. |
+| `filesReportedByEditTools` | Files the edit tools reported. Edits by shell commands and subagents are missing, so the git diff decides. |
 | `execution` | `toolCalls` counts calls by kind. `commands` lists the last 8 shell commands, after up to 5 older ones that failed; `commandsOmitted` counts the rest. A repeated command appears once, at its last run. `status` appears only for one that did not complete; otherwise `exitCode` is the outcome. |
 | `effectiveModel` | The model that ran, when it is not the one asked for, or whenever none was. |
 | `effectiveEffort` | The level in force. Absent when unconfirmed; not a level of its own. |
-| `usage` | Tokens of this turn, without what agy did after moving a command to the background. |
+| `usage` | Tokens of this turn, without its subagents'. |
 | `context` | `{used, size}` of the session, carried over a resume. |
 | `cancelRequested` | A cancel was sent during the turn. |
 | `protocolWarnings` | What was dropped, skipped, refused or left running. |
