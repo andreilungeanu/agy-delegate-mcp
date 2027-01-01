@@ -144,6 +144,7 @@ export async function runDelegate({
 
   // The bridge cannot see inside a shell command, so silence is reported, not acted on.
   let promptInFlight = false;
+  let promptedAt = 0;
   let heartbeat = null;
   const startHeartbeat = () => {
     // Setup orphaned by a trip must not arm a timer the teardown has already cleared.
@@ -317,6 +318,7 @@ export async function runDelegate({
         const blocks = await buildContextBlocks(contextFiles, workspace, client, contextWarnings);
         // Raised with the prompt, so frames sent while attachments were read are not folded in.
         promptInFlight = true;
+        promptedAt = Date.now();
         const first = client.sendTaskPrompt(
           sessionId,
           [{ type: "text", text: promptText }, ...blocks],
@@ -382,7 +384,7 @@ export async function runDelegate({
     warnings.push(...settingWarnings, ...contextWarnings, ...frameWarnings, ...steerWarnings);
     out = buildResult(res, state, {
       sessionId, resumed, workspace, mode, model, servedModel, effectiveEffort, replies,
-      backgroundWaited, backgroundWaitRanOut, warnings,
+      backgroundWaited, backgroundWaitRanOut, warnings, promptedAt,
     });
     return out;
   } catch (err) {

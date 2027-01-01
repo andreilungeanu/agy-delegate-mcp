@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import process from "node:process";
 import path from "node:path";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { readUsage } from "../src/result.js";
 import { askingClientFactory } from "./fixtures/asking-client.js";
 import {
@@ -667,4 +667,28 @@ test("the unfinished-tool warning names the open command, not a later question",
   });
   const warning = (out.protocolWarnings ?? []).find((w) => /tool call still running/.test(w)) ?? "";
   assert.match(warning, /npm test/);
+});
+
+test("images agy generates during the turn are returned by path, not older ones or those it was sent", async () => {
+  const sessionId = `sess-images-${process.pid}`;
+  const dir = path.join(homedir(), ".gemini", "antigravity-cli", "brain", sessionId);
+  mkdirSync(path.join(dir, ".user_uploaded"), { recursive: true });
+  try {
+    writeFileSync(path.join(dir, "old.png"), "");
+    utimesSync(path.join(dir, "old.png"), 1, 1);
+    const out = await runDelegate({
+      spec: "draw", workspace: process.cwd(),
+      clientFactory: () => {
+        const client = stubClient(sessionId);
+        client.prompt = async () => {
+          for (const name of ["circle.jpg", "notes.md", ".user_uploaded/sent.png"]) writeFileSync(path.join(dir, name), "");
+          return { stopReason: "end_turn" };
+        };
+        return client;
+      },
+    });
+    assert.deepEqual(out.generatedImages, [path.join(dir, "circle.jpg")]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

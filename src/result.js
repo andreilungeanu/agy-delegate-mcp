@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { executionSummary } from "./execution.js";
 
@@ -31,6 +33,19 @@ function planText({ path: file, inBrain, content }) {
   try { return readFileSync(file, "utf8"); } catch { return content; }
 }
 
+const IMAGE = /\.(?:png|jpe?g|webp|gif)$/i;
+
+// agy saves an image it generates in its own folder for the session and no frame names it; images it was
+// sent go to a subfolder there (both measured, agy 1.6.7).
+function generatedImages(sessionId, since) {
+  const dir = path.join(homedir(), ".gemini", "antigravity-cli", "brain", sessionId);
+  try {
+    return readdirSync(dir).filter((name) => IMAGE.test(name)).map((name) => path.join(dir, name))
+      // A file's time can trail Date.now() by some milliseconds.
+      .filter((file) => statSync(file).mtimeMs >= since - 1000);
+  } catch { return []; }
+}
+
 /** @param {ReturnType<typeof import("./turn-state.js").makeTurnState>} state @param {{ sessionId: string, resumed: boolean, workspace: string, replies: any[] }} opts */
 export function sharedFields(state, { sessionId, resumed, workspace, replies }) {
   const files = normalizeAgentReportedFiles([...state.touched], workspace);
@@ -54,12 +69,12 @@ export function sharedFields(state, { sessionId, resumed, workspace, replies }) 
  * @param {{
  *   sessionId: string, resumed: boolean, workspace: string, mode: string, model?: string,
  *   servedModel?: string, effectiveEffort?: Record<string, string>, replies: any[],
- *   backgroundWaited?: number, backgroundWaitRanOut: boolean, warnings: string[],
+ *   backgroundWaited?: number, backgroundWaitRanOut: boolean, warnings: string[], promptedAt: number,
  * }} opts
  */
 export function buildResult(turn, state, {
   sessionId, resumed, workspace, mode, model, servedModel, effectiveEffort, replies,
-  backgroundWaited, backgroundWaitRanOut, warnings,
+  backgroundWaited, backgroundWaitRanOut, warnings, promptedAt,
 }) {
   let result = state.text();
   const finalMessageAvailable = result.length > 0;
@@ -140,6 +155,8 @@ export function buildResult(turn, state, {
     .filter((a) => a !== planArtifact)
     .map((a) => ({ path: a.path, ...(a.summary !== undefined ? { summary: a.summary } : {}) }));
   if (others.length) out.artifacts = others;
+  const images = generatedImages(sessionId, promptedAt);
+  if (images.length) out.generatedImages = images;
   protocolWarnings.push(...warnings);
   if (protocolWarnings.length) out.protocolWarnings = protocolWarnings;
   return out;

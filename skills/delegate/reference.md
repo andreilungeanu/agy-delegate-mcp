@@ -29,6 +29,7 @@ for an hour.
 | `resumed` | Absent on a resume: the session started without its context; `protocolWarnings` says why. |
 | `questions` | Went unanswered, so the work that needs them is not done. Resume with the answers in `spec`. |
 | `plan` | `{path, overview?, detail?}` in `plan` mode; `detail` is the plan's markdown. |
+| `generatedImages` | Images agy made, in its own folder. Copy them where they belong. |
 | `artifacts` | Other files agy wrote for itself, `{path, summary?}[]`. |
 | `filesReportedByEditTools` | Files the edit tools reported. Shell edits are missing, so the git diff decides. |
 | `execution` | `toolCalls` counts calls by kind. `commands` lists the last 8 shell commands, after up to 5 older ones that failed; `commandsOmitted` counts the rest. A repeated command appears once, at its last run. `status` appears only for one that did not complete; otherwise `exitCode` is the outcome. |

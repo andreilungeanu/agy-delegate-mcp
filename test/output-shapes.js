@@ -45,6 +45,7 @@ export const delegateOutputShape = {
     overview: z.string().optional(),
     detail: z.string().optional(),
   }).strict().optional(),
+  generatedImages: z.array(z.string()).optional(),
   artifacts: z.array(z.object({
     path: z.string(),
     summary: z.string().optional(),
