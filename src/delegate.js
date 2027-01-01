@@ -235,7 +235,7 @@ export async function runDelegate({
       // An artifact is agy's own file (the plan, in its brain directory), not a workspace edit.
       const input = up.rawInput ?? up.args;
       const isArtifact = state.recordToolCall(up, state.recordArtifact(input, { kind: up.kind, sessionId }));
-      if (subagent) state.noteSubagentCall(up.toolCallId, up.status);
+      if (subagent) state.noteSubagentCall(up.toolCallId, state.toolCallRecords.get(up.toolCallId)?.status);
       if (up.sessionUpdate === "tool_call") {
         if (!subagent) state.startTool(up.toolCallId, up.status, up.name ?? up.title);
         const label = String(up.title || up.kind || "tool");

@@ -959,6 +959,23 @@ test("a subagent's command that never ends is cancelled after the wait too", asy
   assert.match(out.protocolWarnings.join(" "), /still running \(npm init\)/);
 });
 
+test("a subagent's command that ended is not waited for when an update for it comes late", async () => {
+  const id = "70415d0d-2cdf-4b6c-b454-3b45d75c086c:f2a1";
+  let finish;
+  const out = await runDelegate({
+    spec: "build it", workspace: process.cwd(), hardCapMs: 5000, backgroundWaitMs: 100,
+    clientFactory: () => {
+      const client = heldPromptFactory([[0, runCommand(id, "npm run build")], [0, runCommand(id, "npm run build", "completed", 0)], [0, toolUpdate(id, "in_progress")], [0, stepEnds], [300, msgChunk("Built.", "step-3")], [300, stepEnds]])();
+      const prompt = client.prompt;
+      client.prompt = () => Promise.race([prompt(), new Promise((resolve) => { finish = setTimeout(resolve, 320, { stopReason: "end_turn" }); })]);
+      return client;
+    },
+  });
+  clearTimeout(finish);
+  assert.equal(out.result, "Built.");
+  assert.equal(out.protocolWarnings, undefined);
+});
+
 test("the wait's limit does not count while agy works, and starts again with each frame", async () => {
   let finish;
   const out = await runDelegate({
