@@ -112,9 +112,9 @@ not fail the call.
   at once with `end_turn`, so the turn ends with the newest steer's reply. A steer reply that fails
   before the turn it targets settles, or as an invalid request (`-32600` to `-32602`), is a refusal
   (a warning); any other that fails after is the turn failing.
-- **Failed model call**: agy sends the error as a last message, `⚠ agent executor error: …` or
-  `⚠ Individual quota reached. …`, and answers `end_turn`. The bridge fails the delegation:
-  `quota-exceeded` for a quota error, else `agent-error`.
+- **Failed model call**: agy sends the error as a last message, `⚠ agent executor error: …` or only `⚠ …`
+  for a used-up quota, a lost connection or the safety filter, and answers `end_turn`. The bridge fails the
+  delegation: `quota-exceeded` for a quota error, else `agent-error`.
 - **Broken-off reply**: after a dropped stream, the output limit or a malformed tool call, agy asks its model
   again and sends the new reply under a new `messageId`. The bridge keeps the new one. It keeps both after a
   steer, a subagent, a timer, a daemon or a command in the background, where agy speaks more than once.

@@ -1046,6 +1046,24 @@ test("a used-up quota on a Google sign-in fails as quota-exceeded, with agy's me
   assert.match(quoted.result, /^agy prints:/);
 });
 
+// agy 1.6.7's last messages after nine dropped connections and five blocked replies, verbatim.
+for (const text of [
+  "There was a network issue connecting to the server, please try again.",
+  "The response was blocked by content safety filters.",
+]) {
+  test(`a turn agy gives up on with "${text}" fails as agent-error`, async () => {
+    await assert.rejects(
+      replayResult([msgChunk("Partial. ", "step-17"), { sessionUpdate: "usage_update", used: 12, size: 1000 }, msgChunk(`\n⚠ ${text}\n`, "step-18")]),
+      (err) => { assert.equal(err.reason, "agent-error"); assert.ok(err.message.includes(text), err.message); return true; },
+    );
+  });
+}
+
+test("an answer whose own last line is a warning is a result", async () => {
+  const out = await replayResult([msgChunk("Fixed the port.", "step-1"), msgChunk("\n⚠ Restart the server.\n", "step-1")]);
+  assert.equal(out.result, "Fixed the port.\n⚠ Restart the server.\n");
+});
+
 test("a model error agy recovers from, or only quotes, does not fail the turn", async () => {
   const recovered = await replayResult([modelError(QUOTA_429), msgChunk("Done.")]);
   assert.match(recovered.result, /Done\.$/);

@@ -41,10 +41,10 @@ function progressStream(prefix, onProgress, throttleMs) {
   };
 }
 
-// agy reports a failed model call as a message chunk of its own, then answers end_turn; a Google sign-in's
-// used-up quota reads "Individual quota reached. …" (measured, agy 1.6.7). Both line breaks are part of it,
-// so an answer that quotes one is not taken for it.
-const MODEL_ERROR = /^\n⚠ (?:agent executor error: |(?=\S+ quota reached))([\s\S]+)\n$/;
+// agy reports a model call it gave up on (quota, connection, safety filter) as a one-chunk message, then
+// answers end_turn (measured, agy 1.6.7). Both line breaks are part of it, so an answer that quotes one is
+// not taken for it.
+const MODEL_ERROR = /^\n⚠ (?:agent executor error: )?([\s\S]+)\n$/;
 // Tools whose work reports back in a later message, with no tool call in between.
 const REPORTS_LATER = /^(?:invoke_subagent|manage_subagents|send_message|schedule|swarm|run_workflow)$/;
 
@@ -121,8 +121,12 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     // does not.
     noteModelError(up) {
       const text = up.sessionUpdate === "agent_message_chunk" ? String(up.content?.text ?? "") : "";
-      if (text.trim()) state.modelError = MODEL_ERROR.exec(text)?.[1].trim();
-      else if (up.sessionUpdate === "tool_call" && !isTerminalToolStatus(up.status)) state.modelError = undefined;
+      if (text.trim()) {
+        const continues = up.messageId !== undefined && up.messageId === state.messageId;
+        state.modelError = continues ? undefined : MODEL_ERROR.exec(text)?.[1].trim();
+      } else if (up.sessionUpdate === "tool_call" && !isTerminalToolStatus(up.status)) {
+        state.modelError = undefined;
+      }
     },
 
     // Empty when blank. agy opens every message after the turn's first with two line breaks.
