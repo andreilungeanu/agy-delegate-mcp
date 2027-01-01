@@ -5,12 +5,21 @@ import { statSync, realpathSync } from "node:fs";
 // Async: a sync read on the server's one thread stalls every other delegation.
 import { readFile } from "node:fs/promises";
 
-const IMAGE_MIME = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-  ".gif": "image/gif", ".webp": "image/webp",
-};
+const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp)$/i;
 // Base64 inflates by a third and every byte lands in the prompt, unlike a link.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+// agy refuses the whole prompt over more image data than this, over an image with none, and over one whose
+// bytes are not of the type it is sent as (measured, agy 1.6.7).
+const MAX_IMAGES_BYTES = 30 * 1024 * 1024;
+
+/** @param {Buffer} bytes */
+function imageType(bytes) {
+  const head = bytes.toString("latin1", 0, 12);
+  if (head.startsWith("\x89PNG")) return "image/png";
+  if (head.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (head.startsWith("GIF8")) return "image/gif";
+  return /^RIFF.{4}WEBP$/s.test(head) ? "image/webp" : undefined;
+}
 
 // A resource_link passes a path, so the agent spends prompt space only on what it opens; images
 // have no link form and go inline (both measured on agy 1.5.13, links outside the workspace too).
@@ -18,6 +27,7 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // silently, and every skip is reported.
 export async function buildContextBlocks(contextFiles, workspace, client, warnings) {
   const blocks = [];
+  let imageBytes = 0;
   // A glob plus an explicit path can resolve to one file; sending it twice wastes prompt space.
   const seen = new Set();
   // Grouped: a wrong workspace misses every attachment at once. Other skips are reported per entry.
@@ -51,8 +61,7 @@ export async function buildContextBlocks(contextFiles, workspace, client, warnin
       warnings.push(`contextFile ${entry} skipped: not a file`);
       continue;
     }
-    const mimeType = IMAGE_MIME[path.extname(canonical).toLowerCase()];
-    if (mimeType) {
+    if (IMAGE_NAME.test(canonical)) {
       if (!client?.agentCapabilities?.promptCapabilities?.image) {
         warnings.push(`contextFile ${entry} skipped: this agent does not accept image prompts`);
         continue;
@@ -61,10 +70,21 @@ export async function buildContextBlocks(contextFiles, workspace, client, warnin
         warnings.push(`contextFile ${entry} skipped: ${Math.round(stat.size / 1024)}KB exceeds the ${MAX_IMAGE_BYTES / 1024 / 1024}MB image limit`);
         continue;
       }
+      let bytes;
       try {
-        blocks.push({ type: "image", mimeType, data: (await readFile(canonical)).toString("base64") });
+        bytes = await readFile(canonical);
       } catch (err) {
         warnings.push(`contextFile ${entry} skipped: could not read image (${err?.code || "read failed"})`);
+        continue;
+      }
+      const mimeType = imageType(bytes);
+      if (!mimeType) {
+        warnings.push(`contextFile ${entry} skipped: it holds no PNG, JPEG, GIF or WebP image`);
+      } else if (imageBytes + bytes.length > MAX_IMAGES_BYTES) {
+        warnings.push(`contextFile ${entry} skipped: agy takes ${MAX_IMAGES_BYTES / 1024 / 1024}MB of images in one prompt`);
+      } else {
+        imageBytes += bytes.length;
+        blocks.push({ type: "image", mimeType, data: bytes.toString("base64") });
       }
       continue;
     }

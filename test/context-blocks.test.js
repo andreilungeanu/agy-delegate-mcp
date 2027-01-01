@@ -169,6 +169,23 @@ test("runDelegate skips an image over 5 MB and says so", async (t) => {
   assert.match(out.protocolWarnings.join(" "), /big\.png skipped: 5120KB exceeds the 5MB image limit/);
 });
 
+test("an image agy would refuse the prompt over is sent as the type it is, or skipped with a warning", async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "agy-image-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const large = Buffer.concat([TINY_PNG, Buffer.alloc(4.5 * 1024 * 1024)]);
+  const files = { "photo.png": Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]), "empty.png": Buffer.alloc(0), "page.png": "<html></html>" };
+  for (let n = 1; n <= 7; n++) files[`large${n}.png`] = large;
+  for (const [name, bytes] of Object.entries(files)) writeFileSync(path.join(dir, name), bytes);
+  const track = {};
+  const out = await runDelegate({ spec: "look", workspace: dir, contextFiles: Object.keys(files), clientFactory: imageCapableFactory(track) });
+  assert.deepEqual(track.blocks.slice(1).map(({ mimeType }) => mimeType), ["image/jpeg", ...Array(6).fill("image/png")]);
+  assert.deepEqual(out.protocolWarnings, [
+    "contextFile empty.png skipped: it holds no PNG, JPEG, GIF or WebP image",
+    "contextFile page.png skipped: it holds no PNG, JPEG, GIF or WebP image",
+    "contextFile large7.png skipped: agy takes 30MB of images in one prompt",
+  ]);
+});
+
 test("runDelegate skips an unreadable image and continues with the remaining attachments", {
   skip: process.platform !== "win32" && process.getuid?.() === 0 ? "root bypasses file permissions" : false,
 }, async () => {
