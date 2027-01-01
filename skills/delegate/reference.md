@@ -10,9 +10,6 @@ What a field or failure `reason` means, where its name does not say so.
 - A resume keeps the `model` and `effort` last set on the session; a new `model` drops the old `effort`.
   Without a record of them (none, or none for 90 days) it runs the default, with a `protocolWarnings` entry.
 
-- A `spec` that opens with one of agy's own commands runs it, except in `ask`: `/goal` works until the goal is
-  met, `/boost` hands the task to several agents, `/browser` needs Chrome with remote debugging on.
-
 ## Waiting
 
 `{status: "waiting", sessionId, asks, result?}`, where `result` is what agy said before it asked. Each

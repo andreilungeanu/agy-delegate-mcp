@@ -11,6 +11,10 @@ const STDERR_CAP = 64 * 1024;
 // How long a graceful stop gives agy to exit by itself before the kill. agy took 200–400 ms.
 export const GRACEFUL_STOP_MS = 2000;
 
+// agy runs a command of its own wherever its name stands alone in a prompt, in a code block too, so /goal as
+// a route's name loops the turn until agy calls the goal met. In backticks it is text (measured, agy 1.6.7).
+const AGY_COMMAND = /(?<!\S)\/(?:goal|plan|grill-me|browser|schedule|learn|boost|teamwork|compact|swarm|run-workflow|usage|logout|agy-customizations|antigravity-guide)(?!\S)/g;
+
 // Each phase lists the transitions it allows; any other is refused.
 /** @typedef {"setup" | "running" | "cancelled-in-setup" | "cancelled" | "ended" | "exited"} WirePhase */
 /** @typedef {"prompt" | "cancel" | "end" | "exit"} WireTransition */
@@ -189,7 +193,8 @@ export class AcpClient extends EventEmitter {
   // Every prompt on the wire goes through here, the task prompt and each steer alike.
   prompt(sessionId, blocks) {
     if (this._phase !== "setup" && this._phase !== "running") throw wireClosed(this._phase);
-    return this.peer.request("session/prompt", { sessionId, prompt: blocks });
+    const prompt = blocks.map((b) => (b.type === "text" ? { ...b, text: b.text.replace(AGY_COMMAND, "`$&`") } : b));
+    return this.peer.request("session/prompt", { sessionId, prompt });
   }
   // The task prompt, and the only way into the running phase: the prompt goes on the wire and the
   // steer window opens in this one synchronous call, so no caller can order them the other way.

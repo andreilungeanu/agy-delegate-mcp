@@ -115,6 +115,8 @@ not fail the call.
 - **Failed model call**: agy sends the error as a last message, `⚠ agent executor error: …` or
   `⚠ Individual quota reached. …`, and answers `end_turn`. The bridge fails the delegation:
   `quota-exceeded` for a quota error, else `agent-error`.
+- **agy's commands** (`/goal`, `/plan`, …): agy runs one wherever its name stands alone in a prompt. The bridge
+  puts the name in backticks, in `spec` and in a steer, and agy reads it as text.
 - **Daemon**: a command agy starts with `IsDaemon` runs until agy exits, so the bridge does not wait
   for it as it does for a command agy moved to the background.
 - **Usage**: the `session/prompt` reply carries the turn's token counts (`usage`); `usage_update`

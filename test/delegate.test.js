@@ -1163,24 +1163,38 @@ test("a steer agy took and then failed fails the delegation", async () => {
   );
 });
 
-test("in ask mode a steer carries the same read-only instruction as the prompt", async () => {
+// The text of each prompt on the wire, for a turn steered once.
+async function promptsOnTheWire(spec, steer, mode) {
   let client;
   let steered;
   const prev = process.env.AGY_DELEGATE_TRANSCRIPT;
   process.env.AGY_DELEGATE_TRANSCRIPT = "50";
   try {
     await runDelegate({
-      spec: "STEERABLE question", mode: "ask", workspace: process.cwd(),
+      spec, mode, workspace: process.cwd(),
       clientFactory: () => (client = fakeFactory()),
-      onSessionReady: (sid) => { steered = steerWhenOpen(() => client, sid, "look at b.js instead"); },
+      onSessionReady: (sid) => { steered = steerWhenOpen(() => client, sid, steer); },
     });
     await steered;
   } finally {
     if (prev === undefined) delete process.env.AGY_DELEGATE_TRANSCRIPT;
     else process.env.AGY_DELEGATE_TRANSCRIPT = prev;
   }
-  const texts = client.peer.getLog().filter((e) => e.dir === "out").map((e) => JSON.parse(e.line))
+  return client.peer.getLog().filter((e) => e.dir === "out").map((e) => JSON.parse(e.line))
     .filter((f) => f.method === "session/prompt").map((f) => f.params.prompt[0].text);
+}
+
+test("agy's commands reach it in backticks, in a spec and in a steer, and other text as written", async () => {
+  const [prompt, steer] = await promptsOnTheWire(
+    "/goal STEERABLE\n- add a /plan\troute, /usage\n\n/api/goal, `/goal`, \"/plan\", /goals, GET /goal/:id and /users stay",
+    "then /browser",
+  );
+  assert.equal(prompt, "`/goal` STEERABLE\n- add a `/plan`\troute, `/usage`\n\n/api/goal, `/goal`, \"/plan\", /goals, GET /goal/:id and /users stay");
+  assert.equal(steer, "then `/browser`");
+});
+
+test("in ask mode a steer carries the same read-only instruction as the prompt", async () => {
+  const texts = await promptsOnTheWire("STEERABLE question", "look at b.js instead", "ask");
   assert.equal(texts.length, 2);
   const preamble = texts[0].split("\n\n")[0];
   assert.match(preamble, /Do not edit files/);
