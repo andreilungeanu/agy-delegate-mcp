@@ -12,7 +12,7 @@ import { delegateFailureShape, delegateOutputShape } from "../output-shapes.js";
 export const strictOutput = z.object(delegateOutputShape).strict();
 const strictFailure = z.object(delegateFailureShape).strict();
 // Short background waits by default: a replayed turn that leaves a tool running would otherwise
-// wait out the real 10 min. Tests of the wait itself pass their own values.
+// wait out the real 30 min. Tests of the wait itself pass their own values.
 export const runDelegate = async (opts) => {
   const out = await rawRunDelegate({ backgroundWaitMs: 300, backgroundSettleMs: 20, backgroundContinueMs: 300, ...opts })
     .catch((err) => { if (err?.details) strictFailure.parse(err.details); throw err; });

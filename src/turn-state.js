@@ -69,6 +69,8 @@ function freshFields() {
     // The text of agy's model step in progress, and whether a usage_update has ended the step.
     reply: "",
     replyEnded: false,
+    // The same for a step without text: agy has nothing more to say until open work reports back.
+    stepEnded: false,
     // Whole replies agy gave before the work it waited for reported back.
     keptReplies: [],
     // Text a later tool call superseded: usually a preamble, but it can be the whole answer when
@@ -150,6 +152,7 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     noteReply(up) {
       const text = up.sessionUpdate === "agent_message_chunk" ? up.content?.text : undefined;
       const ends = up.sessionUpdate === "usage_update";
+      if (text || ends || up.sessionUpdate === "tool_call" || up.sessionUpdate === "agent_thought_chunk") state.stepEnded = ends;
       if (up.sessionUpdate === "tool_call") {
         state.reply = "";
         state.replyEnded = false;
@@ -270,6 +273,13 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     // ask_question waits on the caller instead, so it is never waited for.
     backgroundToolCalls() {
       return [...state.activeToolCalls].filter((id) => !state.isQuestion(id));
+    },
+
+    // The calls agy waits on with nothing left to do itself, its subagents' included. None while it asks
+    // something: that wait is the caller's.
+    awaitedCalls() {
+      if (!state.stepEnded || state.openQuestionCalls().length) return [];
+      return [...state.backgroundToolCalls(), ...state.subagentCalls];
     },
 
     isQuestion(id) {

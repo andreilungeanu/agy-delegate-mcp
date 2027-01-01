@@ -63,9 +63,9 @@ session has opened, a second block holds what the run had reached, with the fiel
 
 ## Running turns
 
-Silence while a shell command runs is normal and is not timed out. When agy moves a long command to the
-background and ends its turn, the bridge waits up to 10 minutes for it and agy's report. A daemon, such as
-a dev server, stops when the delegation returns.
+Silence while a shell command runs is normal and is not timed out. The bridge waits for a
+background command and agy's report on it, for up to 30 minutes after agy's last message. A command that waits for
+input never ends by itself. A daemon, such as a dev server, stops when the delegation returns.
 
 `cancel` asks; with `force: true` it kills the process after a grace period, and reports `cancelled`
 when it cannot confirm the exit. After a `steer`, `result` can open with the end of the reply agy was

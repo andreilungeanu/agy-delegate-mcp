@@ -13,7 +13,10 @@ import { transcriptFrames } from "./jsonrpc.js";
 
 const DEFAULT_HANDSHAKE_MS = 60000;
 
-const DEFAULT_BACKGROUND_WAIT_MS = 10 * 60 * 1000;
+const DEFAULT_BACKGROUND_WAIT_MS = 30 * 60 * 1000;
+// How long agy gets to answer the cancel that ends such a wait; it took under 100 ms.
+const CANCEL_ANSWER_MS = 2000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 // agy has no ask mode: ask runs as agent does, with ASK_PREAMBLE ahead of the spec. auto runs commands
 // in agy's sandbox and reviews those that need to leave it.
@@ -140,6 +143,7 @@ export async function runDelegate({
     const ids = state.openQuestionCalls();
     for (const id of ids) state.updateToolStatus(id, "completed");
     closedBySteer.push(ids);
+    limitWait();
   };
   client.on?.("steer", onSteer);
 
@@ -241,6 +245,7 @@ export async function runDelegate({
       }
       if (!isArtifact) recordDiffs(up.content);
     }
+    limitWait();
     if (up.sessionUpdate === "agent_message_chunk" && up.content?.text) {
       const text = up.content.text;
       state.startMessage(up.messageId);
@@ -250,9 +255,41 @@ export async function runDelegate({
     }
   });
 
-  // agy backgrounds a shell command that outlasts WaitMsBeforeAsync and ends the turn; kept alive, it
-  // finishes the command and continues the turn unprompted, closing with a usage_update (measured,
-  // agy 1.5.14). Stopping agy at end_turn would kill the command. The hard cap still bounds the wait.
+  // agy answers a prompt once its background work has ended, and a command that waits for input never does
+  // (measured, agy 1.6.7). So the wait is limited from agy's last frame, and ends in a cancel.
+  /** @type {NodeJS.Timeout | undefined} */
+  let waitLimit;
+  let promptOpen = false;
+  let waitCancelled = false;
+  /** @type {(reply: any) => void} */
+  let giveUp;
+  /** @type {Promise<any>} */
+  const noAnswer = new Promise((resolve) => { giveUp = resolve; });
+  const limitWait = () => {
+    clearTimeout(waitLimit);
+    if (!promptOpen || !state.awaitedCalls().length) return;
+    waitLimit = setTimeout(() => {
+      backgroundWaited = backgroundWaitMs;
+      backgroundWaitRanOut = waitCancelled = true;
+      // From here on agy only closes its calls, and the result names the one that was open.
+      promptInFlight = false;
+      client.cancel(sessionId);
+      setTimeout(giveUp, CANCEL_ANSWER_MS, { ok: true, value: {}, seq: Infinity }).unref();
+    }, Math.min(backgroundWaitMs, MAX_TIMER_MS));
+  };
+  const answerTo = async (sent) => {
+    promptOpen = true;
+    limitWait();
+    try {
+      return await Promise.race([sent, noAnswer]);
+    } finally {
+      promptOpen = false;
+      clearTimeout(waitLimit);
+    }
+  };
+
+  // agy up to 1.5.14 ends the turn with the command open instead; kept alive, it finishes the command and
+  // continues unprompted, closing with a usage_update (measured). Stopping agy at end_turn would kill it.
   let backgroundWaited;
   // Set only when the wait ran its full length, which is what the warning blames.
   let backgroundWaitRanOut = false;
@@ -333,7 +370,7 @@ export async function runDelegate({
         );
         // Every argument has been accepted and steers are open, so a caller may stop waiting.
         try { onPromptSent?.(sessionId, resumeNote()); } catch {}
-        const settled = await first;
+        const settled = await answerTo(first);
         let turn = settled.ok ? settled.value : undefined;
         let turnError = "error" in settled ? settled.error : undefined;
         let turnSeq = settled.seq;
@@ -341,6 +378,7 @@ export async function runDelegate({
         // A steer settles the prompt before it at once with end_turn, so the turn ends with the
         // newest steer's reply. Each pass re-checks for a background command.
         for (;;) {
+          if (waitCancelled) return { ...turn, stopReason: "end_turn" };
           // Only end_turn leaves a backgrounded command (measured); a refusal or output cap is not
           // waited on.
           if (turn?.stopReason === "end_turn" && !state.modelError && !client.hasSteer?.() && (state.backgroundToolCalls().length || waitInterrupted)
@@ -349,7 +387,7 @@ export async function runDelegate({
           }
           const steer = client.takeSteer?.();
           if (!steer) break;
-          const reply = await steer;
+          const reply = await answerTo(steer);
           const closed = closedBySteer.shift() ?? [];
           if (reply.ok) {
             waitInterrupted = false;
@@ -379,6 +417,8 @@ export async function runDelegate({
       } finally {
         // Ended in the same tick as the last check above, so no steer lands unread.
         client.endTurn();
+        promptOpen = false;
+        clearTimeout(waitLimit);
         // Cleared before the awaits below, so a frame trailing the settled turn is not folded in.
         promptInFlight = false;
       }

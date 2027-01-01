@@ -85,19 +85,20 @@ export function buildResult(turn, state, {
   // An open ask_question whose questions were read is reported in questions, not as a warning.
   const questions = state.openQuestions();
   const askedOnly = questions.length > 0 && state.backgroundToolCalls().length === 0;
-  if (state.activeToolCalls.size > 0) {
-    // Measured cases (agy 1.5.14): a background command still running when the wait ran out, or an
-    // ask_question waiting on the caller.
+  const openCalls = [...state.backgroundToolCalls(), ...(backgroundWaitRanOut ? state.subagentCalls : [])];
+  if (state.activeToolCalls.size > 0 || openCalls.length > 0) {
+    // Measured cases: a background command still running when the wait ran out, or an ask_question
+    // waiting on the caller.
     if (!finalMessageAvailable && state.unfinishedToolText.trim()) result = state.unfinishedToolText;
     resultSource = result ? "unfinished-tool" : "none";
     // The open command if there is one, else the question; not the newest tool.
-    const openId = state.backgroundToolCalls()[0] ?? [...state.activeToolCalls][0];
+    const openId = openCalls[0] ?? [...state.activeToolCalls][0];
     const openLabel = state.toolLabels.get(openId) ?? state.lastToolLabel;
     // A refusal or output cap is not waited on, so a command can be open with no wait.
-    const cause = !state.backgroundToolCalls().length
+    const cause = !openCalls.length
       ? " agy is asking a question (ask_question), which a resume answers."
       : backgroundWaitRanOut
-        ? ` agy moved it to the background, and it was still running after the bridge waited ${fmtDuration(backgroundWaited)}`
+        ? ` It was still running after the bridge waited ${fmtDuration(backgroundWaited)}`
           + " (AGY_DELEGATE_BACKGROUND_WAIT_MS); it stops when the bridge stops agy."
         : ` agy ended the turn (${turn?.stopReason}) with it still running; it stops when the bridge stops agy.`;
     if (!askedOnly) {

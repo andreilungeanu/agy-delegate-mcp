@@ -890,6 +890,75 @@ test("a backgrounded command that outlasts the wait comes back as unfinished-too
   assert.ok(out.protocolWarnings.some((w) => /still running after the bridge waited [1-9]\d*s /.test(w) && /AGY_DELEGATE_BACKGROUND_WAIT_MS/.test(w)), JSON.stringify(out.protocolWarnings));
 });
 
+// agy 1.6.7 answers the prompt only once its background work has ended, or at a cancel.
+function heldPromptFactory(updates, { answersCancel = true } = {}) {
+  return () => {
+    const client = stubClient("sess-held");
+    const emit = (update) => client.emit("update", { update });
+    client.prompt = () => new Promise((resolve) => {
+      client.cancel = () => {
+        if (!answersCancel) return;
+        emit(runCommand("c1", "npm init", "failed"));
+        resolve({ stopReason: "cancelled", usage: { totalTokens: 7 } });
+      };
+      for (const [ms, update] of updates) setTimeout(emit, ms, update);
+    });
+    return client;
+  };
+}
+const stepEnds = { sessionUpdate: "usage_update", used: 12, size: 1000 };
+const neverEnds = [[0, stepEnds], [0, runCommand("c1", "npm init")], [0, msgChunk("It waits for input.", "step-3")], [0, stepEnds]];
+
+test("a background command that never ends is cancelled after the wait, and agy's message comes back", async () => {
+  const out = await runDelegate({ spec: "set it up", workspace: process.cwd(), hardCapMs: 5000, clientFactory: heldPromptFactory(neverEnds) });
+  assert.equal(out.result, "It waits for input.");
+  assert.equal(out.resultSource, "unfinished-tool");
+  assert.equal(out.stopReason, undefined);
+  assert.deepEqual(out.usage, { scope: "turn", totalTokens: 7 });
+  assert.deepEqual(out.execution.commands, [{ command: "npm init", status: "in_progress" }]);
+  assert.match(out.protocolWarnings.join(" "), /still running \(npm init\)\..*AGY_DELEGATE_BACKGROUND_WAIT_MS/);
+});
+
+test("an agy that does not answer the cancel either is not waited for", async () => {
+  const out = await runDelegate({ spec: "set it up", workspace: process.cwd(), hardCapMs: 8000, clientFactory: heldPromptFactory(neverEnds, { answersCancel: false }) });
+  assert.equal(out.result, "It waits for input.");
+});
+
+test("a subagent's command that never ends is cancelled after the wait too", async () => {
+  const id = "70415d0d-2cdf-4b6c-b454-3b45d75c086c:f2a1";
+  const out = await runDelegate({
+    spec: "set it up", workspace: process.cwd(), hardCapMs: 5000,
+    clientFactory: heldPromptFactory([[0, { ...toolCall("s1", "in_progress"), name: "invoke_subagent" }], [0, toolUpdate("s1", "completed")], [0, runCommand(id, "npm init")], [0, msgChunk("Waiting.", "step-3")], [0, stepEnds]]),
+  });
+  assert.equal(out.result, "Waiting.");
+  assert.equal(out.resultSource, "unfinished-tool");
+  assert.match(out.protocolWarnings.join(" "), /still running \(npm init\)/);
+});
+
+test("the wait's limit does not count while agy works, and starts again with each frame", async () => {
+  let finish;
+  const out = await runDelegate({
+    spec: "build it", workspace: process.cwd(), hardCapMs: 5000, backgroundWaitMs: 300,
+    clientFactory: () => {
+      const client = heldPromptFactory([
+        // A command agy itself waits for, longer than the limit.
+        [0, stepEnds], [0, runCommand("c1", "npm run build")], [500, runCommand("c1", "npm run build", "completed", 0)],
+        // Then one in the background, which agy comments on halfway.
+        [520, stepEnds], [520, runCommand("c2", "npm test")], [530, msgChunk("Tests started.", "step-5")], [530, stepEnds],
+        [730, msgChunk("\n\nStill running.", "step-7")], [730, stepEnds],
+        [930, runCommand("c2", "npm test", "completed", 0)], [940, msgChunk("\n\nAll pass.", "step-9")], [940, stepEnds],
+      ])();
+      const prompt = client.prompt;
+      client.prompt = () => Promise.race([prompt(), new Promise((resolve) => { finish = setTimeout(resolve, 960, { stopReason: "end_turn" }); })]);
+      return client;
+    },
+  });
+  clearTimeout(finish);
+  assert.equal(out.result, "Tests started.\n\nStill running.\n\nAll pass.");
+  assert.equal(out.resultSource, undefined);
+  assert.equal(out.protocolWarnings, undefined);
+});
+
 test("a daemon is not waited for: agy's last message is the result, and a warning names the daemon", async () => {
   let prompted;
   const out = await runDelegate({

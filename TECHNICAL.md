@@ -120,6 +120,9 @@ not fail the call.
   steer, a subagent, a timer, a daemon or a command in the background, where agy speaks more than once.
 - **agy's commands** (`/goal`, `/plan`, …): agy runs one wherever its name stands alone in a prompt. The bridge
   puts the name in backticks, in `spec` and in a steer, and agy reads it as text.
+- **Background work**: agy answers the prompt once its background commands, timers and subagents have ended. When
+  one stays open past `AGY_DELEGATE_BACKGROUND_WAIT_MS` with nothing new from agy, the bridge cancels the turn and
+  returns what agy had said, with a warning that names the command.
 - **Daemon**: a command agy starts with `IsDaemon` runs until agy exits, so the bridge does not wait
   for it as it does for a command agy moved to the background.
 - **Usage**: the `session/prompt` reply carries the turn's token counts (`usage`); `usage_update`
@@ -150,7 +153,7 @@ not fail the call.
 | `AGY_DELEGATE_TRANSCRIPT` | Frames of raw ACP transcript to append to failure messages; unset = none. Contains prompts, tool inputs/outputs and agent messages — use it only when debugging the bridge itself. |
 | `AGY_DELEGATE_HANDSHAKE_MS` | Handshake deadline (default 60 s). |
 | `AGY_DELEGATE_HARD_CAP_MS` | Absolute delegation cap (default 6 h). |
-| `AGY_DELEGATE_BACKGROUND_WAIT_MS` | How long to wait for a command agy moved to the background (default 10 min). |
+| `AGY_DELEGATE_BACKGROUND_WAIT_MS` | How long to wait for a background command, timer or subagent's command once agy has nothing else to do (default 30 min). |
 | `ACP_E2E` | Set to `1` to run the live e2e tests locally; they spend agy quota. |
 
 A non-positive or malformed timeout value falls back to its default.
