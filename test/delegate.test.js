@@ -1078,6 +1078,14 @@ test("a session holding a thinking block the API refuses is not offered for a re
   });
 });
 
+test("an account Google wants verified is told where to do it", async () => {
+  await assert.rejects(replayResult([{ ...modelError("x"), content: { type: "text", text: "\n⚠ Verification Required\n" } }]), (err) => {
+    assert.equal(err.reason, "agent-error");
+    assert.match(err.message, /Verification Required\. Google wants the account verified: run agy once in a terminal, open the link it shows, then retry\. Resume with/);
+    return true;
+  });
+});
+
 test("a turn that fails after agy's report carries the report in details", async () => {
   await assert.rejects(replayResult([
     stepEnds, runCommand("c1", "npm run build"), msgChunk("Fixed calc.js.", "step-3"), stepEnds,

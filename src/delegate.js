@@ -70,6 +70,9 @@ const REFUSED_MEDIA = /\bINVALID_MEDIA\b/;
 // The same holds for a Claude model's thinking block whose signature the API refuses (measured, agy 1.6.7).
 const REFUSED_THINKING = /Invalid `signature` in `thinking` block/;
 
+// All agy says over ACP when Google wants the account verified (measured, agy 1.6.7). In a terminal it prints the link.
+const VERIFY_ACCOUNT = /: Verification Required$/;
+
 /**
  * @param {{
  *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string, additionalDirectories?: string[],
@@ -459,6 +462,7 @@ export async function runDelegate({
     const { notes } = failure;
     if (fromAgy) notes.push(rpcNote(err));
     if (!err?.reason && err?.code === -32000) notes.push(". agy is not signed in: run agy once in a terminal and sign in, then retry.");
+    if (reason === "agent-error" && VERIFY_ACCOUNT.test(err.message)) notes.push(". Google wants the account verified: run agy once in a terminal, open the link it shows, then retry.");
     // A bare duration cannot tell a wedged agent from a slow command, so name what was outstanding.
     const isTimeout = reason === "hard-cap";
     // A handshake timeout gets the forensics but not the long-command advice: no prompt was sent.
