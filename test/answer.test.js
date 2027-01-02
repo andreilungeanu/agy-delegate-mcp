@@ -121,6 +121,25 @@ test("an id nobody gave out is checked against the turn that still waits, not on
   }
 });
 
+test("an id nobody gave out takes no result from a turn that is still stopping", { timeout: 10_000 }, async () => {
+  const runs = createLiveRuns({ askCount: 0, waitMs: 20, gatherMs: 1 });
+  const call = { onProgress() {} };
+  let unanswered, stop;
+  const closed = new Promise((resolve) => { unanswered = resolve; });
+  const stopped = new Promise((resolve) => { stop = resolve; });
+  await runs.start(async ({ ask, onPromptSent }) => {
+    onPromptSent(SID);
+    await ask([questions(1)[0]], {});
+    unanswered();
+    return stopped;
+  }, call);
+  await closed;
+  await assert.rejects(runs.reply(SID, [{ id: "q9", answer: "Red" }], call), /^Error: q9 is not open\. The turn ended; reply to q1 for its result\.$/);
+  const kept = runs.reply(SID, [{ id: "q1", answer: "Red" }], call);
+  stop("its result");
+  assert.equal(await kept, "its result");
+});
+
 test("an id nobody gave out takes no kept result", async () => {
   const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ askCount: 0, waitMs: 50 }) });
   try {

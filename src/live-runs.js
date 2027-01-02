@@ -36,6 +36,10 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
   /** @param {Run} run @param {any} request @param {string[]} [answers] */
   const close = (run, request, answers) => { if (run.open.delete(request)) request.resolve(answers); };
 
+  // False once its asks have closed, which is before the stopped turn has its result.
+  /** @param {Run} run */
+  const waits = (run) => [...run.open].some((request) => request.shown);
+
   // Nobody replied: what is open goes unanswered, as does all agy asks until a call follows again.
   /** @param {Run} run */
   const expire = (run) => {
@@ -134,14 +138,14 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
       const runs = leftOn(sessionId);
       // An id names its run, also one that has closed since.
       const run = runs.find(({ handedBack }) => replies.some(({ id }) => handedBack.has(id)))
-        ?? runs.find((left) => !left.end && !left.result) ?? runs.at(-1);
+        ?? runs.find(waits) ?? runs.find((left) => !left.end && !left.result) ?? runs.at(-1);
       if (!run || run.end) {
         throw makeError("not-waiting", run
           ? `session ${sessionId} is already working on the last reply; its result comes back in that call.`
           : `nothing is waiting for a reply on session ${sessionId}. Continue it with delegate and resumeSessionId.`);
       }
-      if (run.result && replies.length && !replies.some(({ id }) => run.handedBack.has(id))) {
-        const kept = runs.filter((left) => left.result).flatMap(({ handedBack }) => [...handedBack]);
+      if (!waits(run) && replies.length && !replies.some(({ id }) => run.handedBack.has(id))) {
+        const kept = runs.filter((left) => !left.end && !waits(left)).flatMap(({ handedBack }) => [...handedBack]);
         throw makeError("invalid-replies", `${replies.map(({ id }) => `${id} is not open`).join("; ")}. The turn ended; reply to ${kept.join(" or ")} for its result.`);
       }
       const shown = [...run.open].filter((request) => request.shown);
