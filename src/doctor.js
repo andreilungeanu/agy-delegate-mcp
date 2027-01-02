@@ -61,7 +61,7 @@ export function probeAgentVersion(spawnSpec, timeoutMs = VERSION_PROBE_TIMEOUT_M
   }
   if (!child) return Promise.resolve({ found: false, version: null });
   return new Promise((resolve) => {
-    let stdout = "";
+    let stdout = "", stderr = "";
     const finish = (result) => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", onAbort);
@@ -69,10 +69,14 @@ export function probeAgentVersion(spawnSpec, timeoutMs = VERSION_PROBE_TIMEOUT_M
     };
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     // Drained: a full pipe blocks a noisy launcher, which would then read as a timeout.
-    child.stderr.on("data", () => {});
+    child.stderr.on("data", (chunk) => { if (stderr.length < 400) stderr += chunk; });
     child.stderr.on("error", () => {});
     child.on("error", () => finish({ found: false, version: null }));
-    child.on("close", (code) => finish(code === 0 ? { found: true, version: stdout.trim() || null } : { found: true, version: null, error: `version probe exited ${code}` }));
+    child.on("close", (code) => {
+      if (code === 0) return finish({ found: true, version: stdout.trim() || null });
+      const why = stderr.replace(/\s+/g, " ").trim().slice(0, 400);
+      finish({ found: true, version: null, error: `version probe exited ${code}${why ? `: ${why}` : ""}` });
+    });
     // It spawned, so it is installed; it did not answer.
     const timer = setTimeout(() => {
       stopChild(child);

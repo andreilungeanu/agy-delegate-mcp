@@ -87,7 +87,7 @@ test("runDoctor times out a launcher that never answers --version", async () => 
   assert.match(out.agent.error, /version probe timed out after 250ms/);
 });
 
-test("runDoctor reports agent.error when --version exits non-zero", async () => {
+test("runDoctor reports what the launcher printed when --version exits non-zero", async () => {
   const failPath = fileURLToPath(new URL("./fixtures/version-exit-one.js", import.meta.url));
   const out = await runDoctor({
     spawnSpec: { command: failPath, args: ["acp"], options: { shell: false } },
@@ -95,7 +95,7 @@ test("runDoctor reports agent.error when --version exits non-zero", async () => 
   });
   assert.equal(out.agent.found, true);
   assert.equal(out.agent.version, null);
-  assert.match(out.agent.error, /version probe exited 1/);
+  assert.equal(out.agent.error, "version probe exited 1: Error: a part of the CLI is missing. Reinstall it.");
 });
 
 test("runDoctor probes a .mjs launcher with node", async () => {
