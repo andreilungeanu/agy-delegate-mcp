@@ -275,12 +275,14 @@ test("an id nobody gave out takes no result from a turn that is still stopping",
   assert.equal(await kept, "its result");
 });
 
-test("an id nobody gave out takes no kept result", async () => {
+test("an id nobody gave out, or none, takes no kept result", async () => {
   const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ askCount: 0, waitMs: 50 }) });
   try {
     const ids = (await Promise.all([delegate("ask"), delegate("ask")])).map((out) => payload(out).asks[0].id);
     assert.ok(await agentGone());
-    assert.match((await answer([{ id: "q9", answer: "x" }])).content[0].text, /^answer failed \[invalid-replies\]: q9 is not open\. The turn ended; reply to q1 or q2 or q3 or q4 for its result\.$/);
+    for (const [replies, problem] of [[[{ id: "q9", answer: "x" }], "q9 is not open"], [[], "replies is empty"]]) {
+      assert.equal((await answer(replies)).content[0].text, `answer failed [invalid-replies]: ${problem}. The turn ended; reply to q1 or q2 or q3 or q4 for its result.`);
+    }
     for (const id of ids) assert.ok(payload(await answer(both(Number(id.slice(1))))).questions);
     assert.match((await answer([{ id: "q9", answer: "x" }])).content[0].text, /^answer failed \[not-waiting\]/);
   } finally {
@@ -295,6 +297,7 @@ test("an answer that misses, repeats or invents an id sends nothing, and the tur
     for (const [replies, problem] of [
       [[{ id: "q1", answer: "beta" }], "q2 needs answer"],
       [both(1, " "), "q1 needs answer"],
+      [[{ id: "q1", answer: "beta", allow: false }, both(1)[1]], "q1 takes no allow"],
       [[...both(1), { id: "q3", answer: "x" }], "q3 is not open"],
       [[...both(1), { id: "q1", answer: "x" }], "an id has more than one reply"],
     ]) assert.equal((await answer(replies)).content[0].text, `answer failed [invalid-replies]: ${problem}. Nothing was sent to agy; reply again.`);

@@ -144,9 +144,9 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
           ? `session ${sessionId} is already working on the last reply; its result comes back in that call.`
           : `nothing is waiting for a reply on session ${sessionId}. Continue it with delegate and resumeSessionId.`);
       }
-      if (!waits(run) && replies.length && !replies.some(({ id }) => run.handedBack.has(id))) {
+      if (!waits(run) && !replies.some(({ id }) => run.handedBack.has(id))) {
         const kept = runs.filter((left) => !left.end && !waits(left)).flatMap(({ handedBack }) => [...handedBack]);
-        throw makeError("invalid-replies", `${replies.map(({ id }) => `${id} is not open`).join("; ")}. The turn ended; reply to ${kept.join(" or ")} for its result.`);
+        throw makeError("invalid-replies", `${replies.map(({ id }) => `${id} is not open`).join("; ") || "replies is empty"}. The turn ended; reply to ${kept.join(" or ")} for its result.`);
       }
       const shown = [...run.open].filter((request) => request.shown);
       if (shown.length) {
@@ -154,7 +154,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
         const asks = new Map(shown.flatMap((request) => [...request.asks]));
         const wrong = [...asks].flatMap(([id, ask]) => {
           const reply = byId.get(id);
-          if ("question" in ask) return reply?.answer?.trim() ? [] : [`${id} needs answer`];
+          if ("question" in ask) return !reply?.answer?.trim() ? [`${id} needs answer`] : reply.allow === undefined ? [] : [`${id} takes no allow`];
           if (typeof reply?.allow !== "boolean") return [`${id} needs allow`];
           // agy gets no text with an approval; dropped unsaid, a condition would be lost.
           return reply.answer?.trim() ? [`${id} takes no answer`] : [];
