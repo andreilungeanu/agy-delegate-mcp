@@ -41,7 +41,7 @@ Call the `doctor` tool. It reports how `agy` resolves on PATH and lists whatever
 | --- | --- |
 | `AGY_DELEGATE_HARD_CAP_MS` | Absolute cap on a single delegation (default 6 h). |
 | `AGY_DELEGATE_HANDSHAKE_MS` | Handshake deadline (default 60 s). |
-| `AGY_DELEGATE_BACKGROUND_WAIT_MS` | Wait for a command agy moved to the background (default 10 min). |
+| `AGY_DELEGATE_BACKGROUND_WAIT_MS` | Wait for a command agy moved to the background (default 30 min). |
 | `AGY_DELEGATE_TRANSCRIPT` | Frames of raw ACP transcript to append to failure messages; unset = none. |
 
 Defaults are documented in [TECHNICAL.md](TECHNICAL.md); leave them unset unless the user asks.
