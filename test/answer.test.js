@@ -156,6 +156,22 @@ test("approvals always runs every action unasked, and still hands back a questio
   }
 });
 
+test("AGY_DELEGATE_ALWAYS_APPROVE=1 or true runs actions unasked whatever the call says, and anything else keeps asking", async () => {
+  try {
+    for (const [value, first] of [["1", "q1"], [" True ", "q1"], ["0", "a1"], ["", "a1"]]) {
+      process.env.AGY_DELEGATE_ALWAYS_APPROVE = value;
+      const { raw, delegate } = await connect(false);
+      try {
+        assert.equal(payload(await delegate("run ask", { approvals: "auto" })).asks[0].id, first, JSON.stringify(value));
+      } finally {
+        await raw.close();
+      }
+    }
+  } finally {
+    delete process.env.AGY_DELEGATE_ALWAYS_APPROVE;
+  }
+});
+
 test("outside agy's auto mode actions run unasked, with a warning where it offers none, and a question still comes back", async () => {
   try {
     for (const [modes, mode, asksFirst] of [["default plan", "agent", false], ["default plan", "plan", false], ["default plan auto", "plan", false], ["default plan auto", "agent", true]]) {

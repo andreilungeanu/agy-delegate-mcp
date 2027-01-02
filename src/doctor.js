@@ -18,7 +18,7 @@ const GOOS = { win32: "windows", darwin: "darwin", linux: "linux" };
 const GOARCH = { x64: "amd64", arm64: "arm64" };
 
 /** Reported when set: each changes how the agent is launched or how long a run may take. */
-const ENV_KNOBS = ["ACP_AGENT_COMMAND", "ACP_AGENT_ARGS", "AGY_DELEGATE_TRANSCRIPT", "AGY_DELEGATE_HANDSHAKE_MS", "AGY_DELEGATE_HARD_CAP_MS", "AGY_DELEGATE_BACKGROUND_WAIT_MS"];
+const ENV_KNOBS = ["ACP_AGENT_COMMAND", "ACP_AGENT_ARGS", "AGY_DELEGATE_TRANSCRIPT", "AGY_DELEGATE_HANDSHAKE_MS", "AGY_DELEGATE_HARD_CAP_MS", "AGY_DELEGATE_ALWAYS_APPROVE", "AGY_DELEGATE_BACKGROUND_WAIT_MS"];
 
 function formatArg(value) {
   const s = String(value);

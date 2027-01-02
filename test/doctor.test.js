@@ -410,10 +410,10 @@ test("runDoctor reports the plugin version, and the env knobs only when set", as
   const out = await runDoctor({
     spawnSpec: stubSpawnSpec(),
     getClientInfo: () => ({ capabilities: {}, version: {} }),
-    env: { AGY_DELEGATE_BACKGROUND_WAIT_MS: "5000", UNRELATED: "1" },
+    env: { AGY_DELEGATE_BACKGROUND_WAIT_MS: "5000", AGY_DELEGATE_ALWAYS_APPROVE: "1", UNRELATED: "1" },
   });
   assert.equal(out.plugin.version, VERSION);
-  assert.deepEqual(out.env, { AGY_DELEGATE_BACKGROUND_WAIT_MS: "5000" });
+  assert.deepEqual(out.env, { AGY_DELEGATE_BACKGROUND_WAIT_MS: "5000", AGY_DELEGATE_ALWAYS_APPROVE: "1" });
 
   const quiet = await runDoctor({ spawnSpec: stubSpawnSpec(), env: {} });
   assert.equal("env" in quiet, false);

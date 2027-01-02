@@ -34,6 +34,9 @@ function envMs(name, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+// The user's own choice for every run, which a call cannot take back.
+const alwaysApprove = () => /^(1|true)$/i.test((process.env.AGY_DELEGATE_ALWAYS_APPROVE ?? "").trim());
+
 // A blank spec still costs a billed turn (agy replies "No prompt content provided").
 function assertSpec(spec) {
   if (typeof spec === "string" && spec.trim() === "") {
@@ -138,7 +141,7 @@ export async function runDelegate({
   const client = make({
     cwd: workspace,
     additionalDirectories: directories,
-    approvals,
+    approvals: alwaysApprove() ? "always" : approvals,
     onAnswer: state.recordAnswer,
     ask: ask && (async (asks, { turnOver }) => {
       // The caller's time to answer is not agy's silence.

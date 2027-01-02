@@ -165,6 +165,7 @@ not fail the call.
 | `AGY_DELEGATE_TRANSCRIPT` | Frames of raw ACP transcript to append to failure messages; unset = none. Contains prompts, tool inputs/outputs and agent messages — use it only when debugging the bridge itself. |
 | `AGY_DELEGATE_HANDSHAKE_MS` | Handshake deadline (default 60 s). |
 | `AGY_DELEGATE_HARD_CAP_MS` | Absolute delegation cap (default 6 h). |
+| `AGY_DELEGATE_ALWAYS_APPROVE` | `1` or `true` runs every call with `approvals: "always"`, whatever the call says. |
 | `AGY_DELEGATE_BACKGROUND_WAIT_MS` | How long to wait for a background command, timer or subagent's command once agy has nothing else to do (default 30 min). |
 | `ACP_E2E` | Set to `1` to run the live e2e tests locally; they spend agy quota. |
 

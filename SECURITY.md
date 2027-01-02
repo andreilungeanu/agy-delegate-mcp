@@ -9,8 +9,9 @@ host, which allows that action once or refuses it; after 25 minutes without an a
 agy requests permission for some actions only: one its sandbox or its review clears runs without a
 request, and so do file edits.
 
-With `approvals: "always"` on a call, the bridge approves every request itself, with the broadest allow
-option agy offered (`allow_always`, else `allow_once`).
+With `approvals: "always"` on a call, or `AGY_DELEGATE_ALWAYS_APPROVE=1` in the server's
+environment for every call, the bridge approves every request itself, with the broadest allow option
+agy offered (`allow_always`, else `allow_once`).
 
 In `plan`, commands run outside the sandbox. So do those of `agent` and `ask` where agy offers no auto
 mode, as on an API key, a business account or a machine that cannot run its
