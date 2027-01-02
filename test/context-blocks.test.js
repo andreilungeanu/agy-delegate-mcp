@@ -166,18 +166,18 @@ test("runDelegate sends an image contextFile inline when the agent accepts image
   }
 });
 
-test("runDelegate skips an image over 5 MB and says so", async (t) => {
+test("an image over 5 MB goes as a link", async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "agy-image-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const image = path.join(dir, "big.png");
   writeFileSync(image, Buffer.alloc(5 * 1024 * 1024 + 1));
   const track = {};
   const out = await runDelegate({ spec: "look", workspace: process.cwd(), contextFiles: [image], clientFactory: imageCapableFactory(track) });
-  assert.equal(track.blocks.length, 1);
-  assert.match(out.protocolWarnings.join(" "), /big\.png skipped: 5120KB exceeds the 5MB image limit/);
+  assert.deepEqual(track.blocks.slice(1).map(({ type, name }) => [type, name]), [["resource_link", "big.png"]]);
+  assert.equal(out.protocolWarnings, undefined);
 });
 
-test("an image agy would refuse the prompt over is sent as the type it is, or skipped with a warning", async (t) => {
+test("an image agy would refuse the prompt over is sent as the type it is, as a link, or skipped with a warning", async (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "agy-image-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const large = Buffer.concat([TINY_PNG, Buffer.alloc(4.5 * 1024 * 1024)]);
@@ -186,11 +186,10 @@ test("an image agy would refuse the prompt over is sent as the type it is, or sk
   for (const [name, bytes] of Object.entries(files)) writeFileSync(path.join(dir, name), bytes);
   const track = {};
   const out = await runDelegate({ spec: "look", workspace: dir, contextFiles: Object.keys(files), clientFactory: imageCapableFactory(track) });
-  assert.deepEqual(track.blocks.slice(1).map(({ mimeType }) => mimeType), ["image/jpeg", ...Array(6).fill("image/png")]);
+  assert.deepEqual(track.blocks.slice(1).map(({ mimeType, name }) => mimeType ?? name), ["image/jpeg", ...Array(6).fill("image/png"), "large7.png"]);
   assert.deepEqual(out.protocolWarnings, [
     "contextFile empty.png skipped: it holds no PNG, JPEG, GIF or WebP image",
     "contextFile page.png skipped: it holds no PNG, JPEG, GIF or WebP image",
-    "contextFile large7.png skipped: agy takes 30MB of images in one prompt",
   ]);
 });
 

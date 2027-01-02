@@ -7,11 +7,14 @@ import { readFile } from "node:fs/promises";
 import { nativePath } from "./paths.js";
 
 const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp)$/i;
-// Base64 inflates by a third and every byte lands in the prompt, unlike a link.
+// Base64 inflates by a third and every byte lands in the prompt, unlike a link. Past either limit an image goes as one.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // agy refuses the whole prompt over more image data than this, over an image with none, and over one whose
 // bytes are not of the type it is sent as (measured, agy 1.6.7).
 const MAX_IMAGES_BYTES = 30 * 1024 * 1024;
+
+/** @param {string} file */
+const link = (file) => ({ type: "resource_link", uri: pathToFileURL(file).href, name: path.basename(file) });
 
 /** @param {Buffer} bytes */
 function imageType(bytes) {
@@ -22,8 +25,8 @@ function imageType(bytes) {
   return /^RIFF.{4}WEBP$/s.test(head) ? "image/webp" : undefined;
 }
 
-// A resource_link passes a path, so the agent spends prompt space only on what it opens; images
-// have no link form and go inline (both measured on agy 1.5.13, links outside the workspace too).
+// A resource_link passes a path, so the agent spends prompt space only on what it opens (measured, agy 1.5.13,
+// outside the workspace too; an image, agy 1.6.7). Images go inline, which spares agy the call to open them.
 // Images are gated on the advertised capability, since an agent may drop an unsupported block
 // silently, and every skip is reported.
 export async function buildContextBlocks(contextFiles, workspace, client, warnings) {
@@ -67,8 +70,8 @@ export async function buildContextBlocks(contextFiles, workspace, client, warnin
         warnings.push(`contextFile ${entry} skipped: this agent does not accept image prompts`);
         continue;
       }
-      if (stat.size > MAX_IMAGE_BYTES) {
-        warnings.push(`contextFile ${entry} skipped: ${Math.round(stat.size / 1024)}KB exceeds the ${MAX_IMAGE_BYTES / 1024 / 1024}MB image limit`);
+      if (stat.size > MAX_IMAGE_BYTES || imageBytes + stat.size > MAX_IMAGES_BYTES) {
+        blocks.push(link(canonical));
         continue;
       }
       let bytes;
@@ -81,15 +84,13 @@ export async function buildContextBlocks(contextFiles, workspace, client, warnin
       const mimeType = imageType(bytes);
       if (!mimeType) {
         warnings.push(`contextFile ${entry} skipped: it holds no PNG, JPEG, GIF or WebP image`);
-      } else if (imageBytes + bytes.length > MAX_IMAGES_BYTES) {
-        warnings.push(`contextFile ${entry} skipped: agy takes ${MAX_IMAGES_BYTES / 1024 / 1024}MB of images in one prompt`);
       } else {
         imageBytes += bytes.length;
         blocks.push({ type: "image", mimeType, data: bytes.toString("base64") });
       }
       continue;
     }
-    blocks.push({ type: "resource_link", uri: pathToFileURL(canonical).href, name: path.basename(canonical) });
+    blocks.push(link(canonical));
   }
   if (notFound.length) {
     warnings.push(

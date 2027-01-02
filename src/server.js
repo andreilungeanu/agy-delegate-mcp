@@ -82,7 +82,7 @@ export const delegateInputSchema = z.object({
   model: z.string().trim().min(1, "model must be a non-empty string").optional().describe(`Base model id without a level suffix, such as ${DEFAULT_MODEL}, the default for a new session. A resume keeps its model. doctor deep:true lists the ids.`),
   // Open string: a model's levels are known only once it is selected, and are validated then.
   effort: z.string().trim().min(1).optional().describe("agy's thinking level, such as low or high; unrelated to your own. Levels differ per model, and one that is not on offer fails before the prompt."),
-  contextFiles: z.array(z.string()).optional().describe("Files to attach: images (png/jpg/gif/webp, <5MB) inline, anything else as references agy opens, PDFs, audio and video included. Relative to workspace; absolute paths can be anywhere."),
+  contextFiles: z.array(z.string()).optional().describe("Files to attach: images (png/jpg/gif/webp) up to 5MB inline, anything else as references agy opens, PDFs, audio and video included. Relative to workspace; absolute paths can be anywhere."),
 }).strict();
 const alwaysApproveInputSchema = delegateInputSchema.extend({
   approvals: delegateInputSchema.shape.approvals.describe("No effect: AGY_DELEGATE_ALWAYS_APPROVE runs every action unasked."),
