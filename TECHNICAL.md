@@ -176,6 +176,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/context-blocks.js` | `contextFiles` as prompt blocks. |
 | `src/execution.js` | Tool call counts, and the commands the agent ran. |
 | `src/open-session.js` | Opens or resumes a session, and sets its model, effort and mode. |
+| `src/mcp-servers.js` | Waits for the MCP servers agy is still starting. |
 | `src/list-sessions.js` | The sessions agy has for a workspace. |
 | `src/result.js` | The result, and the fields a failure shares with it. |
 | `src/acp-client.js` | ACP client. |

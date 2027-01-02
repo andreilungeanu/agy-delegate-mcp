@@ -8,6 +8,7 @@ import { isSubagentCall, isTerminalToolStatus, makeTurnState } from "./turn-stat
 import { makeError, rpcNote } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
 import { buildResult, fmtDuration, isTokenCount, sharedFields } from "./result.js";
+import { MCP_WAIT_MS, waitForMcpServers } from "./mcp-servers.js";
 import { SESSION_RETRY_MS, configureSession, openSession } from "./open-session.js";
 import { transcriptFrames } from "./jsonrpc.js";
 
@@ -93,7 +94,7 @@ function agyErrorReason(message) {
  *   progressThrottleMs?: number, heartbeatMs?: number, signal?: AbortSignal,
  *   ask?: import("./live-runs.js").AskCaller,
  *   backgroundSettleMs?: number, backgroundContinueMs?: number, backgroundWaitMs?: number,
- *   sessionRetryMs?: number,
+ *   sessionRetryMs?: number, mcpWaitMs?: number,
  * }} [opts]
  */
 export async function runDelegate({
@@ -105,6 +106,7 @@ export async function runDelegate({
   signal,
   ask,
   sessionRetryMs = SESSION_RETRY_MS,
+  mcpWaitMs = MCP_WAIT_MS,
   // Quiet after agy's closing usage_update before its continuation counts as over, and how long
   // to wait for a continuation that never starts once every background call has finished.
   backgroundSettleMs = 2000,
@@ -359,6 +361,7 @@ export async function runDelegate({
   /** @type {string[]} */
   let settingWarnings = [];
   const contextWarnings = [];
+  const mcpWarnings = [];
   try {
     const res = await supervisor.supervise(async () => {
       await client.start();
@@ -376,6 +379,12 @@ export async function runDelegate({
       supervisor.promptStarted();
       startHeartbeat();
       try {
+        // agy offers a turn only the tools of the servers ready when its prompt comes (measured, agy 1.6.7).
+        const late = await waitForMcpServers({
+          pid: client.child?.pid, token: client.serverToken, waitMs: mcpWaitMs,
+          onWait: (names) => { try { onProgress?.(`waiting for MCP servers: ${names.join(", ")}`.slice(0, 200)); } catch {} },
+        });
+        if (late.length) mcpWarnings.push(`MCP servers still starting after ${mcpWaitMs / 1000} s, so agy ran without their tools: ${late.join(", ")}`);
         const blocks = await buildContextBlocks(contextFiles, workspace, client, contextWarnings);
         // Raised with the prompt, so frames sent while attachments were read are not folded in.
         promptInFlight = true;
@@ -445,7 +454,7 @@ export async function runDelegate({
     const warnings = [];
     if (resumeError) warnings.push(`resuming ${resumeSessionId} failed, started a fresh session: ${resumeError}`);
     if (nobodyAnswered) warnings.push("nobody answered agy's question in time, so the turn was stopped; resume the session with the answers.");
-    warnings.push(...settingWarnings, ...contextWarnings, ...frameWarnings, ...steerWarnings);
+    warnings.push(...settingWarnings, ...mcpWarnings, ...contextWarnings, ...frameWarnings, ...steerWarnings);
     out = buildResult(res, state, {
       sessionId, resumed, workspace, mode, model, servedModel, effectiveEffort, replies,
       backgroundWaited, backgroundWaitRanOut, warnings, promptedAt,

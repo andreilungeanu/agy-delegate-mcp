@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { StringDecoder } from "node:string_decoder";
 import { JsonRpcPeer } from "./jsonrpc.js";
@@ -68,6 +69,8 @@ export class AcpClient extends EventEmitter {
     // Aborted once the turn can take no answer.
     this._turnOver = new AbortController();
     this.spawnSpec = spawnSpec || resolveAcpSpawn();
+    // What agy's local server asks of a request; without one given, agy makes up its own.
+    this.serverToken = randomUUID();
     this.registry = registry;
     /** @type {any} */
     this._child = null;
@@ -92,7 +95,8 @@ export class AcpClient extends EventEmitter {
 
   async start() {
     const { command, args, options } = this.spawnSpec;
-    const child = spawnChild(command, args, options, { cwd: this.cwd, stdio: ["pipe", "pipe", "pipe"] }, this.registry);
+    const env = { ...(options?.env ?? process.env), ANTIGRAVITY_SERVER_CSRF_TOKEN: this.serverToken };
+    const child = spawnChild(command, args, { ...options, env }, { cwd: this.cwd, stdio: ["pipe", "pipe", "pipe"] }, this.registry);
     if (!child) {
       throw makeError("spawn-failed", `Failed to spawn agent (${command}): not found on PATH. Install the Antigravity CLI (agy) and sign in by running agy once.`);
     }
