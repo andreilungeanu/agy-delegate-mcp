@@ -6,6 +6,7 @@ import { children, spawnChild, stopChild } from "./proc.js";
 import { readPackageVersion } from "./version.js";
 import { DEFAULT_MODEL, allowedValues, describeOptions } from "./model-options.js";
 import { describeUsage, readAgyUsage } from "./account.js";
+import { nativePath } from "./paths.js";
 
 // Short of the 60 s delegate allows: some hosts end a tool call there.
 const HANDSHAKE_TIMEOUT_MS = 30_000;
@@ -209,7 +210,7 @@ export async function runDoctor({
   deep = false,
   spawnSpec = resolveAcpSpawn(),
   clientFactory = (opts) => new AcpClient(opts),
-  workspace = process.cwd(),
+  workspace: givenWorkspace = process.cwd(),
   handshakeTimeoutMs = HANDSHAKE_TIMEOUT_MS,
   versionTimeoutMs = VERSION_PROBE_TIMEOUT_MS,
   readVersion = readPackageVersion,
@@ -219,6 +220,7 @@ export async function runDoctor({
   signal,
 } = {}) {
   const { version, protocolVersion } = getClientInfo();
+  const workspace = nativePath(givenWorkspace);
   /** @type {string[]} */
   const warnings = [];
   // Never rejects, so it can wait unawaited while the version probe runs.

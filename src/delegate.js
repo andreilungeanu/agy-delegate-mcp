@@ -11,6 +11,7 @@ import { buildResult, fmtDuration, isTokenCount, sharedFields } from "./result.j
 import { MCP_WAIT_MS, waitForMcpServers } from "./mcp-servers.js";
 import { SESSION_RETRY_MS, configureSession, openSession } from "./open-session.js";
 import { transcriptFrames } from "./jsonrpc.js";
+import { nativePath } from "./paths.js";
 
 const DEFAULT_HANDSHAKE_MS = 60000;
 
@@ -55,11 +56,13 @@ function assertDirectory(name, dir) {
 
 // Required: under npx or a plugin the server's cwd is a cache directory or the user's home, the
 // wrong tree for an auto-approved agent.
-function assertWorkspace(workspace) {
-  if (typeof workspace !== "string" || workspace.trim() === "") {
+function readWorkspace(given) {
+  if (typeof given !== "string" || given.trim() === "") {
     throw makeError("invalid-workspace", "workspace is required. Name the directory the agent should work in.");
   }
+  const workspace = nativePath(given);
   assertDirectory("workspace", workspace);
+  return workspace;
 }
 
 // JSON-RPC's invalid request, unknown method and invalid params: agy did not start the prompt.
@@ -101,7 +104,7 @@ function agyErrorReason(message) {
  * }} [opts]
  */
 export async function runDelegate({
-  spec, mode = "agent", approvals = "auto", resumeSessionId, workspace, additionalDirectories,
+  spec, mode = "agent", approvals = "auto", resumeSessionId, workspace: givenWorkspace, additionalDirectories,
   model, effort, contextFiles, clientFactory,
   handshakeMs, hardCapMs,
   onSessionReady, onPromptSent, onTurnEnd, onProgress, progressThrottleMs = 2000,
@@ -123,9 +126,9 @@ export async function runDelegate({
     throw makeError("aborted", "delegation aborted by MCP host.");
   }
   // Before the spawn: validating later costs a process, a handshake and a billed turn.
-  assertWorkspace(workspace);
+  const workspace = readWorkspace(givenWorkspace);
   // agy gets them as paths of its own, so a relative one is read against workspace, as contextFiles are.
-  const directories = (additionalDirectories ?? []).filter((dir) => dir.trim()).map((dir) => path.resolve(workspace, dir));
+  const directories = (additionalDirectories ?? []).filter((dir) => dir.trim()).map((dir) => path.resolve(workspace, nativePath(dir)));
   for (const dir of directories) assertDirectory("additional directory", dir);
   assertSpec(spec);
   const agyMode = AGY_MODE[mode];

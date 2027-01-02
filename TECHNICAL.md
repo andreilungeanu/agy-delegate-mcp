@@ -196,6 +196,7 @@ A non-positive or malformed timeout value falls back to its default.
 | `src/account.js` | Reads the account's quota from `agy usage --json` for `doctor`. |
 | `src/turn-state.js` | Per-turn accumulation, artifacts, and the `reset()` declaration. |
 | `src/model-options.js` | The default model, and the checks of `model` and `effort` against what agy offers. |
+| `src/paths.js` | Reads a path as Git Bash writes it. |
 | `src/proc.js` | Liveness check and process kill. |
 | `src/shutdown.js` | Stops every agent, then exits, when the host goes away. |
 | `src/tasks.js` | MCP tasks a `delegate` call is answered with. |

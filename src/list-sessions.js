@@ -1,5 +1,6 @@
 import path from "node:path";
 import { AcpClient, GRACEFUL_STOP_MS } from "./acp-client.js";
+import { nativePath } from "./paths.js";
 import { SessionSupervisor } from "./session-supervisor.js";
 
 const TIMEOUT_MS = 20_000;
@@ -10,7 +11,7 @@ const MAX_SESSIONS = 20;
  * @param {{ workspace: string, clientFactory?: (opts: any) => any, timeoutMs?: number, signal?: AbortSignal }} opts
  */
 export async function listSessions({ workspace, clientFactory = (opts) => new AcpClient(opts), timeoutMs = TIMEOUT_MS, signal }) {
-  const cwd = path.resolve(workspace);
+  const cwd = path.resolve(nativePath(workspace));
   const client = clientFactory({});
   const supervisor = new SessionSupervisor(client, { handshakeMs: timeoutMs });
   const onAbort = () => supervisor.abort();

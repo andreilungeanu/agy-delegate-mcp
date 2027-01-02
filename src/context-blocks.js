@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { statSync, realpathSync } from "node:fs";
 // Async: a sync read on the server's one thread stalls every other delegation.
 import { readFile } from "node:fs/promises";
+import { nativePath } from "./paths.js";
 
 const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp)$/i;
 // Base64 inflates by a third and every byte lands in the prompt, unlike a link.
@@ -36,9 +37,7 @@ export async function buildContextBlocks(contextFiles, workspace, client, warnin
   const identKey = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
   for (const entry of contextFiles || []) {
     if (typeof entry !== "string" || !entry.trim()) continue;
-    // Git Bash writes C:/x as /c/x, which Windows takes for a folder c on the workspace's drive.
-    const named = process.platform === "win32" ? entry.replace(/^\/([a-z])(?=\/)/i, "$1:") : entry;
-    const abs = path.resolve(workspace || process.cwd(), named);
+    const abs = path.resolve(workspace || process.cwd(), nativePath(entry));
     let canonical;
     try {
       canonical = realpathSync(abs);
