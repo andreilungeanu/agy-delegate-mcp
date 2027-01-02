@@ -6,6 +6,62 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.0.0] - 2027-01-02
+
+agy can now ask your agent something in the middle of a turn. `delegate` then returns
+`status: "waiting"` with what agy asked, the agent replies with the new `answer` tool, and the same
+turn goes on. On upgrade, an `agent` or `ask` run no longer approves everything by itself: an action
+agy asks permission for waits for that reply. `approvals: "always"`, or `AGY_DELEGATE_ALWAYS_APPROVE=1`
+for every call, approves them unasked as before.
+
+### Added
+
+- `answer` replies to agy's questions and to the actions it wants allowed, by the id of each entry in
+  `asks`. After 25 minutes without a reply, an action is refused and a question stops the turn.
+- `approvedActions` in a result lists the actions you allowed, and `protocolWarnings` names each one
+  that was not approved.
+- `list_sessions` lists the sessions opened in a workspace, to find a lost id.
+- `additionalDirectories` adds folders a task spans, such as a second repository.
+- `generatedImages` in a result gives the paths of the images agy made.
+- Failure reasons `rate-limited` (Google's servers are full), `session-waiting`, `not-waiting` and
+  `invalid-replies`.
+
+### Changed
+
+- **Breaking: an action agy asks permission for goes to the caller**, in `agent` and `ask`. Refusing it
+  ends agy's turn. `plan` runs, and accounts where agy offers no auto mode, still approve every request;
+  the second adds a warning.
+- **Breaking: questions from agy's question tool arrive as `status: "waiting"`** while the turn stays
+  open. `questions` in a finished result now means they went unanswered.
+- agy's own command names in a brief or a steer, such as `/goal`, reach agy as text and run nothing.
+- A delegation waits up to 10 s for MCP servers agy is still starting, and a warning names those that
+  were not ready.
+- The wait for background work is 30 minutes after agy's last message, where it was 10
+  (`AGY_DELEGATE_BACKGROUND_WAIT_MS`). When it runs out, what agy had said is returned.
+- An image past 5 MB, or past 30 MB of images in all, is attached as a link agy opens, where it was
+  skipped or agy refused the prompt.
+- `steer` answers `waiting` while agy waits for a reply.
+
+### Fixed
+
+- Any error agy ends a turn with fails the run, a lost connection and the safety filter included. Its
+  text came back as the answer.
+- A turn that fails after agy reported keeps the report, as `result` in the failure's second block.
+- A reply agy broke off and began again is left out of `result`, a blank last message no longer
+  replaces the answer, and a report given before a background command ended is kept.
+- A subagent's tool calls no longer cut into what agy itself says.
+- A file named as an image that holds none is skipped with a warning, and one with the wrong extension
+  is sent as its real type. agy refused the whole prompt over either.
+- Paths as Git Bash writes them, such as `/c/repo`, work in `workspace` and `contextFiles`.
+- A resume without a sign-in fails as `not-signed-in`, not `resume-failed`.
+- Failures a resume would repeat, over an image Google refuses or a Claude thinking block, say to start
+  a new session. One where Google wants the account verified says where to do it.
+- The turn ends when agy closes its output and stays running.
+- A time limit longer than a timer holds is capped, where it fired at once.
+- `doctor deep` gives a slow start 30 s, where it was 15, and reads the quota without starting agy's own
+  update. It gives no reset time for a window nobody has used.
+- `doctor` reports what a launcher printed when `--version` fails.
+
 ## [2.5.0] - 2026-12-31
 
 ### Added

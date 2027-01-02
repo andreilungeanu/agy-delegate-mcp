@@ -3,7 +3,7 @@
     "command": "npx",
     "args": [
       "-y",
-      "npm:agy-delegate-mcp@2.5.0"
+      "npm:agy-delegate-mcp@3.0.0"
     ]
   }
 }
