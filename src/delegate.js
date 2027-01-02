@@ -26,12 +26,12 @@ const ASK_PREAMBLE = "Answer the question below. Do not edit files or run comman
 const DEFAULT_HEARTBEAT_MS = 30000;
 
 // A malformed or non-positive value falls back to the default, so a blank var (Number("") is 0)
-// cannot arm a zero-length deadline.
+// cannot arm a zero-length deadline. Node fires a delay above MAX_TIMER_MS after 1 ms.
 function envMs(name, fallback) {
   const raw = process.env[name];
   if (raw === undefined) return fallback;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : fallback;
+  return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_TIMER_MS) : fallback;
 }
 
 // The user's own choice for every run, which a call cannot take back.
@@ -311,7 +311,7 @@ export async function runDelegate({
       promptInFlight = false;
       client.cancel(sessionId);
       setTimeout(giveUp, CANCEL_ANSWER_MS, { ok: true, value: {}, seq: Infinity }).unref();
-    }, Math.min(backgroundWaitMs, MAX_TIMER_MS));
+    }, backgroundWaitMs);
   };
   const answerTo = async (sent) => {
     promptOpen = true;

@@ -669,13 +669,21 @@ test("an aborted error names its resume id without the stall forensics", async (
   );
 });
 
-test("a non-positive hard cap falls back to the default instead of firing instantly", async () => {
+test("a hard cap that is not positive, or is longer than a timer holds, does not fire at once", async () => {
   // Number("") is 0, so a blank env var would arm a zero-length deadline that fails every call.
   const prev = process.env.AGY_DELEGATE_HARD_CAP_MS;
-  process.env.AGY_DELEGATE_HARD_CAP_MS = "0";
+  const clientFactory = () => {
+    const client = thinkingFactory()();
+    const { prompt } = client;
+    client.prompt = async () => { await new Promise((resolve) => setTimeout(resolve, 50)); return prompt(); };
+    return client;
+  };
   try {
-    const out = await runDelegate({ workspace: process.cwd(), spec: "hi", clientFactory: thinkingFactory(), heartbeatMs: 0 });
-    assert.equal(out.result, "done");
+    for (const value of ["0", "3000000000"]) {
+      process.env.AGY_DELEGATE_HARD_CAP_MS = value;
+      const out = await runDelegate({ workspace: process.cwd(), spec: "hi", clientFactory, heartbeatMs: 0 });
+      assert.equal(out.result, "done", value);
+    }
   } finally {
     if (prev === undefined) delete process.env.AGY_DELEGATE_HARD_CAP_MS;
     else process.env.AGY_DELEGATE_HARD_CAP_MS = prev;
