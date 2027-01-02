@@ -36,7 +36,7 @@ function envMs(name, fallback) {
 }
 
 // The user's own choice for every run, which a call cannot take back.
-const alwaysApprove = () => /^(1|true)$/i.test((process.env.AGY_DELEGATE_ALWAYS_APPROVE ?? "").trim());
+export const alwaysApprove = () => /^(1|true)$/i.test((process.env.AGY_DELEGATE_ALWAYS_APPROVE ?? "").trim());
 
 // A blank spec still costs a billed turn (agy replies "No prompt content provided").
 function assertSpec(spec) {

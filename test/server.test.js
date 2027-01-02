@@ -214,6 +214,30 @@ test('delegate tool leaves model unset when omitted', async () => {
   }
 });
 
+test("a host learns that AGY_DELEGATE_ALWAYS_APPROVE leaves it no action to approve", async () => {
+  const told = async () => {
+    const { client, close } = await connectEra(undefined, {});
+    try {
+      const { properties } = (await client.listTools()).tools.find((tool) => tool.name === "delegate").inputSchema;
+      const typo = await client.callTool({ name: "delegate", arguments: { spec: "x", workspace: ".", resumeSesionId: "s" } });
+      assert.match(typo.content[0].text, /resumeSesionId/);
+      return [client.getInstructions(), properties.approvals.description];
+    } finally {
+      await close();
+    }
+  };
+  for (const text of await told()) assert.match(text, /permission/);
+  process.env.AGY_DELEGATE_ALWAYS_APPROVE = "1";
+  try {
+    for (const text of await told()) {
+      assert.match(text, /AGY_DELEGATE_ALWAYS_APPROVE/);
+      assert.doesNotMatch(text, /permission/);
+    }
+  } finally {
+    delete process.env.AGY_DELEGATE_ALWAYS_APPROVE;
+  }
+});
+
 test("server advertises instructions, output schemas, and conservative tool annotations", async () => {
   const server = buildServer();
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();

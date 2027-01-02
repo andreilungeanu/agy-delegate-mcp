@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { McpServer, CLIENT_CAPABILITIES_META_KEY, CLIENT_INFO_META_KEY, PROTOCOL_VERSION_META_KEY } from "@modelcontextprotocol/server";
 import { serveStdio, StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
-import { runDelegate as runDelegateDefault } from "./delegate.js";
+import { alwaysApprove, runDelegate as runDelegateDefault } from "./delegate.js";
 import { listSessions as listSessionsDefault } from "./list-sessions.js";
 import { DEFAULT_MODEL } from "./model-options.js";
 import { runDoctor as runDoctorDefault } from "./doctor.js";
@@ -69,6 +69,7 @@ const liveRuns = createLiveRuns();
 // Loaded at connect: only what a caller needs to decide whether to delegate. Call-time facts go on
 // the parameter descriptions.
 export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. What agy asks comes back for you to answer, now and then permission for an action. A run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
+const ALWAYS_APPROVE_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every action runs unasked (AGY_DELEGATE_ALWAYS_APPROVE); agy's questions come back for you to answer. A run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
 
 // Strict: an unknown key is almost always a typo, and a dropped resumeSessionId starts a new session.
 export const delegateInputSchema = z.object({
@@ -83,6 +84,9 @@ export const delegateInputSchema = z.object({
   effort: z.string().trim().min(1).optional().describe("agy's thinking level, such as low or high; unrelated to your own. Levels differ per model, and one that is not on offer fails before the prompt."),
   contextFiles: z.array(z.string()).optional().describe("Files to attach: images (png/jpg/gif/webp, <5MB) inline, anything else as references agy opens, PDFs, audio and video included. Relative to workspace; absolute paths can be anywhere."),
 }).strict();
+const alwaysApproveInputSchema = delegateInputSchema.extend({
+  approvals: delegateInputSchema.shape.approvals.describe("No effect: AGY_DELEGATE_ALWAYS_APPROVE runs every action unasked."),
+});
 
 const answerInputSchema = z.object({
   sessionId: z.string().trim().min(1, "sessionId must not be blank").describe("From the waiting result, or the task id of that call."),
@@ -223,7 +227,7 @@ export function buildServer({
   // Tasks only on a 2026-07-28 instance: the SDK also lifts envelope keys off 2025-era requests.
   const servesTasks = era === "modern";
   const server = new McpServer(SERVER_INFO, {
-    instructions: SERVER_INSTRUCTIONS,
+    instructions: alwaysApprove() ? ALWAYS_APPROVE_INSTRUCTIONS : SERVER_INSTRUCTIONS,
     capabilities: {
       // The tool list never changes, and the SDK advertises listChanged unless told otherwise.
       tools: { listChanged: false },
@@ -254,7 +258,7 @@ export function buildServer({
     {
       description:
         "Ask Antigravity's agy a question or delegate coding work to it; never run the agy CLI yourself. It can also generate images and listen to audio. agy can reach anywhere on disk, in any mode. Status waiting means it holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
-      inputSchema: delegateInputSchema,
+      inputSchema: alwaysApprove() ? alwaysApproveInputSchema : delegateInputSchema,
       title: "Delegate coding task to Antigravity",
       annotations: {
         title: "Delegate coding task to Antigravity",
