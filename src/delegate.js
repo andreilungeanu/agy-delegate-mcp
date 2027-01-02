@@ -404,7 +404,7 @@ export async function runDelegate({
           pid: client.child?.pid, token: client.serverToken, waitMs: mcpWaitMs,
           onWait: (names) => { try { onProgress?.(`waiting for MCP servers: ${names.join(", ")}`.slice(0, 200)); } catch {} },
         });
-        if (late.length) mcpWarnings.push(`MCP servers still starting after ${mcpWaitMs / 1000} s, so agy ran without their tools: ${late.join(", ")}`);
+        if (late.length) mcpWarnings.push(`MCP servers still starting when last checked, so agy may have run without their tools: ${late.join(", ")}`);
         const blocks = await buildContextBlocks(contextFiles, workspace, client, contextWarnings);
         // Raised with the prompt, so frames sent while attachments were read are not folded in.
         promptInFlight = true;

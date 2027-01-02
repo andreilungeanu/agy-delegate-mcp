@@ -14,12 +14,12 @@ process.env.HOME = home;
 process.env.USERPROFILE = home;
 
 const stub = fileURLToPath(new URL("./fixtures/slow-mcp-stub.js", import.meta.url));
-async function delegate(state, readyMs, opts = {}) {
+async function delegate(state, readyMs, opts = {}, maxReplies = Infinity) {
   const progress = [];
   const startedAt = Date.now();
   const out = await runDelegate({
     spec: "Hi.", workspace: process.cwd(), onProgress: (message) => progress.push(message),
-    clientFactory: (o) => new AcpClient({ ...o, spawnSpec: { command: process.execPath, args: [stub, state, String(readyMs)], options: { shell: false } } }),
+    clientFactory: (o) => new AcpClient({ ...o, spawnSpec: { command: process.execPath, args: [stub, state, String(readyMs), String(maxReplies)], options: { shell: false } } }),
     ...opts,
   });
   return { ...out, progress, ms: Date.now() - startedAt };
@@ -33,9 +33,13 @@ test("the prompt waits for an MCP server that is still starting", async () => {
 });
 
 test("an MCP server still starting when the wait ends is named in a warning", async () => {
-  const out = await delegate("PENDING", 60000, { mcpWaitMs: 600 });
-  assert.equal(out.result, "MCP_SERVER_STATUS_PENDING");
-  assert.deepEqual(out.protocolWarnings, ["MCP servers still starting after 0.6 s, so agy ran without their tools: zoo"]);
+  const warning = ["MCP servers still starting when last checked, so agy may have run without their tools: zoo"];
+  // One that answers every check, and one that stops after the first.
+  for (const maxReplies of [Infinity, 1]) {
+    const out = await delegate("PENDING", 60000, { mcpWaitMs: 600 }, maxReplies);
+    assert.equal(out.result, "MCP_SERVER_STATUS_PENDING");
+    assert.deepEqual(out.protocolWarnings, warning);
+  }
 });
 
 test("the prompt does not wait for an MCP server that failed", async () => {

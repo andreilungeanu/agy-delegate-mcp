@@ -1,5 +1,5 @@
-// A fake agy with one MCP server, in the state argv[2] until argv[3] ms have passed, then ready. It answers
-// with the state the prompt found. Log lines, route and replies as agy 1.6.7 has them.
+// A fake agy with one MCP server, in the state argv[2] until argv[3] ms have passed, then ready. Asked for it
+// more than argv[4] times, it stops replying. It answers with the state the prompt found. Log lines, route and replies as agy 1.6.7 has them.
 import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { homedir } from "node:os";
@@ -7,11 +7,13 @@ import path from "node:path";
 import process from "node:process";
 import readline from "node:readline";
 
-const [first, readyMs] = process.argv.slice(2);
+const [first, readyMs, maxReplies = "Infinity"] = process.argv.slice(2);
+let asked = 0;
 const startedAt = Date.now();
 const state = () => `MCP_SERVER_STATUS_${Date.now() - startedAt < Number(readyMs) ? first : "READY"}`;
 
 const server = http.createServer((req, res) => {
+  if (++asked > Number(maxReplies)) return;
   const allowed = req.headers["x-antigravity-csrf-token"] === process.env.ANTIGRAVITY_SERVER_CSRF_TOKEN;
   const known = req.url === "/exa.language_server_pb.LanguageServerService/GetMcpServerStates";
   res.writeHead(!known ? 404 : allowed ? 200 : 401, { "content-type": "application/json" });

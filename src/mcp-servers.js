@@ -28,23 +28,25 @@ async function startingServers(port, token, timeoutMs) {
 
 /**
  * Waits for the MCP servers agy is still starting, and returns the names of those not ready in time. agy
- * documents none of what this reads, so anything unexpected ends the wait.
+ * documents none of what this reads, so anything unexpected ends the wait, with the last names it gave.
  * @param {{ pid?: number, token: string, waitMs: number, onWait: (names: string[]) => void }} opts
  * @returns {Promise<string[]>}
  */
 export async function waitForMcpServers({ pid, token, waitMs, onWait }) {
   if (!pid) return [];
   const deadline = Date.now() + waitMs;
+  /** @type {string[]} */
+  let names = [];
   try {
     const port = await localPort(pid);
     if (!port) return [];
     for (let asked = 0; ; asked++) {
-      const names = await startingServers(port, token, Math.max(deadline - Date.now(), POLL_MS));
+      names = await startingServers(port, token, Math.max(deadline - Date.now(), POLL_MS));
       if (!names.length || Date.now() >= deadline) return names;
       if (!asked) onWait(names);
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
   } catch {
-    return [];
+    return names;
   }
 }
