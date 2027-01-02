@@ -1,5 +1,6 @@
 // A fake agy whose prompt is the script of what it does: "ask" sends a form and waits for its reply,
-// "run" asks permission for a command and ends the turn there when refused, "hang" never ends the turn,
+// "run" asks permission for a command and ends the turn there when refused, "rerun" asks for the first step's
+// again, "hang" never ends the turn,
 // "exit" ends the process 0.6 s later. The turn's answer is a JSON record of
 // the replies. Frames as agy 1.6.7 sends them.
 import process from "node:process";
@@ -31,8 +32,8 @@ async function ask(n) {
   return true;
 }
 
-async function run(n) {
-  const toolCallId = `call_${n}`, CommandLine = `git push --force origin step-${n}`;
+async function run(n, step = n) {
+  const toolCallId = `call_${n}`, CommandLine = `git push --force origin step-${step}`;
   const toolCall = { toolCallId, title: CommandLine, name: "run_command", kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 5000, toolSummary: "Push" } };
   say(`Before step ${n}.`);
   update({ sessionUpdate: "tool_call", ...toolCall });
@@ -53,7 +54,7 @@ async function play(id, steps) {
     if (step === "hang") return;
     if (step === "exit") return void setTimeout(() => process.exit(1), 600);
     if (cancelled) break;
-    if (!await (step === "run" ? run : ask)(i + 1)) return out({ id, result: { stopReason: "end_turn" } });
+    if (!await (step === "run" ? run(i + 1) : step === "rerun" ? run(i + 1, 1) : ask(i + 1))) return out({ id, result: { stopReason: "end_turn" } });
   }
   say(JSON.stringify({ prompts, replies }));
   out({ id, result: { stopReason: cancelled ? "cancelled" : "end_turn" } });

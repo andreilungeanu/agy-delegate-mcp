@@ -318,12 +318,13 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       return [...state.activeToolCalls].filter((id) => state.isQuestion(id));
     },
 
-    // agy can ask again for what was refused, so the last answer stands.
+    // agy can ask again for the same action: the last answer stands, and an approval stays on record as it ran.
     recordAnswer({ action, details }, answer, toolCallId) {
       // A command runs from its approval on, not from its request.
       const rec = state.toolCallRecords.get(toolCallId);
       if (rec) rec.startedAt = Date.now();
-      state.approvals.set(`${action}\n${details}`, [action, answer]);
+      const key = `${action}\n${details}`;
+      state.approvals.set(key, { action, answer, allowed: answer === "allow" || state.approvals.get(key)?.allowed === true });
     },
 
     openQuestions() {

@@ -133,9 +133,9 @@ export function buildResult(turn, state, {
     }
   }
   const approvedActions = [];
-  for (const [action, answer] of state.approvals.values()) {
-    if (answer === "allow") approvedActions.push(action);
-    else protocolWarnings.push(`Not approved: ${action}, because ${REFUSED[answer]}. Do it yourself only if the user agrees.`);
+  for (const { action, answer, allowed } of state.approvals.values()) {
+    if (allowed) approvedActions.push(action);
+    if (answer !== "allow") protocolWarnings.push(`Not approved${allowed ? " again" : ""}: ${action}, because ${REFUSED[answer]}. Do it yourself only if the user agrees.`);
   }
   /** @type {any} */
   const out = { result, ...sharedFields(state, { sessionId, resumed, workspace, replies }) };

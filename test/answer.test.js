@@ -116,6 +116,19 @@ test("a refused action does not run, and the result says so", async () => {
   }
 });
 
+test("an action allowed and then refused is reported as both", async () => {
+  const { raw, delegate, answer } = await connect(false);
+  try {
+    await delegate("run rerun");
+    await answer([{ id: "a1", allow: true }]);
+    const out = payload(await answer([{ id: "a2", allow: false }]));
+    assert.deepEqual(out.approvedActions, [action(1)]);
+    assert.ok(out.protocolWarnings.includes(`Not approved again: ${action(1)}, because it was refused. Do it yourself only if the user agrees.`));
+  } finally {
+    await raw.close();
+  }
+});
+
 test("an action nobody answers in time is refused", async () => {
   const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ askCount: 0, waitMs: 100 }) });
   try {
