@@ -7,7 +7,7 @@ import { normalizeAgentReportedFiles } from "./agent-reported-files.js";
 import { isSubagentCall, isTerminalToolStatus, makeTurnState } from "./turn-state.js";
 import { makeError, rpcNote } from "./errors.js";
 import { buildContextBlocks } from "./context-blocks.js";
-import { buildResult, fmtDuration, isTokenCount, sharedFields } from "./result.js";
+import { buildResult, fmtDuration, isTokenCount, refusalWarnings, sharedFields } from "./result.js";
 import { MCP_WAIT_MS, waitForMcpServers } from "./mcp-servers.js";
 import { SESSION_RETRY_MS, configureSession, openSession } from "./open-session.js";
 import { transcriptFrames } from "./jsonrpc.js";
@@ -495,7 +495,13 @@ export async function runDelegate({
       : fromAgy ? agyErrorReason(err.message) : undefined);
     failure = { cause: err, reason, notes: [], details: undefined };
     const said = state.wholeReplies();
-    if (sessionId) failure.details = { ...(said ? { result: said } : {}), ...sharedFields(state, { sessionId, resumed, workspace, replies }) };
+    const warnings = [...refusalWarnings(state), ...settingWarnings];
+    if (sessionId) {
+      failure.details = {
+        ...(said ? { result: said } : {}), ...sharedFields(state, { sessionId, resumed, workspace, replies }),
+        ...(warnings.length ? { protocolWarnings: warnings } : {}),
+      };
+    }
     const { notes } = failure;
     if (fromAgy) notes.push(rpcNote(err));
     if (!err?.reason && err?.code === -32000) notes.push(". agy is not signed in: run agy once in a terminal and sign in, then retry.");

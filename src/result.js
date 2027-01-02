@@ -53,6 +53,8 @@ export function sharedFields(state, { sessionId, resumed, workspace, replies }) 
   const files = normalizeAgentReportedFiles([...state.touched], workspace);
   const execution = executionSummary(state.toolCallRecords);
   const usage = readUsage(replies.map((r) => r?.usage));
+  const approvedActions = [...state.approvals.values()].filter((a) => a.allowed).map((a) => a.action);
+  const questions = state.openQuestions();
   return {
     sessionId,
     ...(resumed ? { resumed: true } : {}),
@@ -61,7 +63,15 @@ export function sharedFields(state, { sessionId, resumed, workspace, replies }) 
     ...(execution ? { execution } : {}),
     ...(usage ? { usage } : {}),
     ...(state.contextUsage ? { context: state.contextUsage } : {}),
+    ...(approvedActions.length ? { approvedActions } : {}),
+    ...(questions.length ? { questions } : {}),
   };
+}
+
+/** @param {ReturnType<typeof import("./turn-state.js").makeTurnState>} state */
+export function refusalWarnings(state) {
+  return [...state.approvals.values()].filter(({ answer }) => answer !== "allow").map(({ action, answer, allowed }) =>
+    `Not approved${allowed ? " again" : ""}: ${action}, because ${REFUSED[answer]}. Do it yourself only if the user agrees.`);
 }
 
 // Synchronous, so nothing lands between the turn's end and its result.
@@ -85,8 +95,7 @@ export function buildResult(turn, state, {
     : "none";
   const protocolWarnings = [];
   // An open ask_question whose questions were read is reported in questions, not as a warning.
-  const questions = state.openQuestions();
-  const askedOnly = questions.length > 0 && state.backgroundToolCalls().length === 0;
+  const askedOnly = state.openQuestions().length > 0 && state.backgroundToolCalls().length === 0;
   const openCalls = [...state.backgroundToolCalls(), ...(backgroundWaitRanOut ? state.subagentCalls : [])];
   if (state.activeToolCalls.size > 0 || openCalls.length > 0) {
     // Measured cases: a background command still running when the wait ran out, or an ask_question
@@ -132,15 +141,9 @@ export function buildResult(turn, state, {
       stopReason = turn.stopReason;
     }
   }
-  const approvedActions = [];
-  for (const { action, answer, allowed } of state.approvals.values()) {
-    if (allowed) approvedActions.push(action);
-    if (answer !== "allow") protocolWarnings.push(`Not approved${allowed ? " again" : ""}: ${action}, because ${REFUSED[answer]}. Do it yourself only if the user agrees.`);
-  }
+  protocolWarnings.push(...refusalWarnings(state));
   /** @type {any} */
   const out = { result, ...sharedFields(state, { sessionId, resumed, workspace, replies }) };
-  if (approvedActions.length) out.approvedActions = approvedActions;
-  if (questions.length) out.questions = questions;
   // resultSource appears only as a caveat.
   if (resultSource !== "post-tool" && resultSource !== "tool-free-stream") out.resultSource = resultSource;
   // Present when the served model differs from the requested one, so whenever model was omitted

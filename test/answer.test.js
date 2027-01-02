@@ -4,7 +4,7 @@ import process from "node:process";
 import { z } from "zod";
 import { createLiveRuns } from "../src/live-runs.js";
 import { createTaskStore } from "../src/tasks.js";
-import { delegateOutputShape, waitingOutputShape } from "./output-shapes.js";
+import { delegateFailureShape, delegateOutputShape, waitingOutputShape } from "./output-shapes.js";
 import { payload } from "./fixtures/server-helpers.js";
 import { connectRaw, isAlive, realOver, waitForTask, waitUntil } from "./fixtures/raw-host.js";
 
@@ -343,6 +343,29 @@ test("a turn that fails while it waits hands its failure to the next answer", as
     assert.match((await answer(both(1))).content[0].text, /^delegate failed \[hard-cap\]/);
   } finally {
     await raw.close();
+  }
+});
+
+test("a turn that fails says what was approved and what agy still asked", async () => {
+  const failed = async (out) => z.object(delegateFailureShape).strict().parse(JSON.parse(out.content[1].text));
+  const { raw, delegate, answer } = await connect(false, { extra: { hardCapMs: 1500 } });
+  try {
+    await delegate("run ask");
+    await answer([{ id: "a1", allow: true }]);
+    await new Promise((resolve) => setTimeout(resolve, 1600));
+    const { approvedActions, questions: open } = await failed(await answer(both(2)));
+    assert.deepEqual([approvedActions, open], [[action(1)], questions(2)]);
+  } finally {
+    await raw.close();
+  }
+  const other = await connect(false);
+  try {
+    await other.delegate("run rerun exit");
+    await other.answer([{ id: "a1", allow: true }]);
+    const { approvedActions, protocolWarnings } = await failed(await other.answer([{ id: "a2", allow: true }]));
+    assert.deepEqual([approvedActions, protocolWarnings], [[action(1)], undefined]);
+  } finally {
+    await other.raw.close();
   }
 });
 

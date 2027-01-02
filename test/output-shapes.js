@@ -79,6 +79,9 @@ export const delegateFailureShape = {
   execution: delegateOutputShape.execution,
   usage: delegateOutputShape.usage,
   context: delegateOutputShape.context,
+  approvedActions: delegateOutputShape.approvedActions,
+  questions: delegateOutputShape.questions,
+  protocolWarnings: delegateOutputShape.protocolWarnings,
 };
 
 // Relayed agent fields stay unknown, so an odd model id is a diagnostic, not a failed call. Each

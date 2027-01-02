@@ -1175,6 +1175,19 @@ test("a turn that fails after agy's report carries the report in details", async
   ]), (err) => { assert.equal(err.reason, "quota-exceeded"); assert.equal(err.details.result, "Fixed calc.js."); return true; });
 });
 
+test("a turn that fails after a refusal, where agy offers no auto mode, says both in details", async () => {
+  await assert.rejects(runDelegate({
+    spec: "push it", workspace: process.cwd(),
+    clientFactory: ({ onAnswer }) => Object.assign(stubClient(), {
+      approvals: "auto", sessionModes: { availableModes: [{ id: "default" }] },
+      prompt: async () => { onAnswer({ action: "git push" }, "refused"); throw rpcError(-32603, "boom"); },
+    }),
+  }), (err) => {
+    assert.match(err.details.protocolWarnings.join("\n"), /^Not approved: git push, because it was refused\..*\nagy offers no auto mode here/);
+    return true;
+  });
+});
+
 test("a turn agy ends on any other model error fails as agent-error, without waiting for an open command", async () => {
   let prompted;
   await assert.rejects(
@@ -1274,7 +1287,7 @@ test("a quota refusal agy answers a request with fails as quota-exceeded too", a
 test("a failed resume names the session it resumed in details", async () => {
   await assert.rejects(
     runDelegate({
-      spec: "go on", resumeSessionId: "sess-old", workspace: process.cwd(),
+      spec: "go on", resumeSessionId: "sess-old", model: "gemini-helium", workspace: process.cwd(),
       clientFactory: () => Object.assign(stubClient(), { prompt: async () => { throw rpcError(-32603, "boom"); } }),
     }),
     (err) => { assert.deepEqual(err.details, { sessionId: "sess-old", resumed: true }); return true; },
