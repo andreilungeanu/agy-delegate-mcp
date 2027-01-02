@@ -257,6 +257,12 @@ test("an id nobody gave out is checked against the turn that still waits, not on
   }
 });
 
+// The run's own timer keeps no process alive, and on Linux nothing else does here.
+async function heldOpen(promise) {
+  const timer = setTimeout(() => {}, 10_000);
+  try { return await promise; } finally { clearTimeout(timer); }
+}
+
 test("a reply that takes up a turn already decided hears so, and a cancel then leaves its result", { timeout: 10_000 }, async () => {
   const runs = createLiveRuns({ askCount: 0, waitMs: 20, gatherMs: 1 });
   const call = { onProgress() {} };
@@ -269,7 +275,7 @@ test("a reply that takes up a turn already decided hears so, and a cancel then l
     decided();
     return new Promise(() => {});
   }, call);
-  await ended;
+  await heldOpen(ended);
   let told = false;
   runs.reply(SID, [{ id: "q1", answer: "Red" }], { ...call, onTurnEnd: () => { told = true; } });
   await null;
@@ -288,7 +294,7 @@ test("an id nobody gave out takes no result from a turn that is still stopping",
     unanswered();
     return stopped;
   }, call);
-  await closed;
+  await heldOpen(closed);
   await assert.rejects(runs.reply(SID, [{ id: "q9", answer: "Red" }], call), /^Error: q9 is not open\. The turn ended; reply to q1 for its result\.$/);
   const kept = runs.reply(SID, [{ id: "q1", answer: "Red" }], call);
   stop("its result");
