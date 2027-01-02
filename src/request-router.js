@@ -3,7 +3,7 @@ import { formContent, readForm } from "./question-form.js";
 /** @typedef {"auto" | "always"} Approvals */
 // action is one line for a status or a warning; details is the rest of the command or the tool's input.
 /** @typedef {{ action: string, details?: string }} Approval */
-/** @typedef {"allow" | "refused" | "unanswered" | "cancelled"} Answer */
+/** @typedef {"allow" | "refused" | "unanswered" | "cancelled" | "unavailable"} Answer */
 
 // Both ends stay: the part that matters can be the last command of a long script.
 /** @param {string} text @param {number} max @param {(missing: number) => string} gap */
@@ -50,10 +50,11 @@ export function createRequestRouter({ respond, respondError, approvals = () => "
         } else if (ask && approvals() === "auto") {
           const approval = describeApproval(params);
           const reply = (await ask([approval], { toolCallId }))?.[0];
-          const answer = turnOver?.aborted ? "cancelled" : !reply ? "unanswered" : reply.allow === true ? "allow" : "refused";
+          let answer = /** @type {Answer} */ (turnOver?.aborted ? "cancelled" : !reply ? "unanswered" : reply.allow === true ? "allow" : "refused");
           // ACP has every request still open at a cancel answered `cancelled`, which is what no pick sends.
           // Once, either way: no standing rule.
           if (answer !== "cancelled") pick = opts.find((o) => o.kind === (answer === "allow" ? "allow_once" : "reject_once"));
+          if (answer === "allow" && !pick) answer = "unavailable";
           onAnswer?.(approval, answer, toolCallId);
         } else if (!turnOver?.aborted) {
           // The allow kinds only: selecting a reject option would read as approving the denial.

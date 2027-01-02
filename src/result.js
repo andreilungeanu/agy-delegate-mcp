@@ -33,7 +33,7 @@ function planText({ path: file, inBrain, content }) {
   try { return readFileSync(file, "utf8"); } catch { return content; }
 }
 
-const REFUSED = { refused: "it was refused", unanswered: "nobody answered in time", cancelled: "the turn ended first" };
+const REFUSED = { refused: "it was refused", unanswered: "nobody answered in time", cancelled: "the turn ended first", unavailable: "agy offered no way to allow it once" };
 
 const IMAGE = /\.(?:png|jpe?g|webp|gif)$/i;
 

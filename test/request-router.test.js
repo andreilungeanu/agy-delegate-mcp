@@ -79,6 +79,14 @@ test("a request that comes after a cancel is answered cancelled, whatever approv
   }
 });
 
+test("an allow that agy offers no option for is not recorded as one", async () => {
+  const recorded = [];
+  const { router, responses } = harness({ ask: async () => [{ id: "a1", allow: true }], onAnswer: (approval, answer) => recorded.push(answer) });
+  await router("1", "session/request_permission", { toolCall: { title: "ls" }, options: ONCE.slice(1) });
+  assert.deepEqual(responses[0].result, { outcome: { outcome: "cancelled" } });
+  assert.deepEqual(recorded, ["unavailable"]);
+});
+
 test("a request with several ways to allow comes back as a question, whatever approvals says", async () => {
   for (const [answer, outcome] of [["Green", { outcome: "selected", optionId: "g" }], ["Blue", { outcome: "cancelled" }]]) {
     const asked = [];
