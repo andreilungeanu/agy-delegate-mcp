@@ -142,10 +142,8 @@ export async function configureSession(client, { sessionId, resumed, model, effo
   /** @type {string[]} */
   const warnings = [];
   // Outside auto agy asks before each command (measured, agy 1.6.7), which would stop the turn at every one.
-  if (client.approvals === "auto" && (noAuto || mode !== "auto")) {
-    client.approvals = "always";
-    if (noAuto) warnings.push("agy offers no auto mode here, so its commands ran outside its sandbox and every action it asked permission for was approved.");
-  }
+  if (client.approvals === "auto" && (noAuto || mode !== "auto")) client.approvals = "always";
+  if (noAuto) warnings.push("agy offers no auto mode here, so its commands ran outside its sandbox and every action it asked permission for was approved.");
   if (defaultUnavailable) {
     warnings.push(`${DEFAULT_MODEL}, the default model, is not offered on this account, so agy's default${servedModel ? ` (${servedModel})` : ""} ran. Pass model to choose one.`);
   }

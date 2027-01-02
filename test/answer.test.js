@@ -187,11 +187,11 @@ test("AGY_DELEGATE_ALWAYS_APPROVE=1 or true runs actions unasked whatever the ca
 
 test("outside agy's auto mode actions run unasked, with a warning where it offers none, and a question still comes back", async () => {
   try {
-    for (const [modes, mode, asksFirst] of [["default plan", "agent", false], ["default plan", "plan", false], ["default plan auto", "plan", false], ["default plan auto", "agent", true]]) {
+    for (const [modes, mode, asksFirst, approvals] of [["default plan", "agent", false], ["default plan", "agent", false, "always"], ["default plan", "plan", false], ["default plan auto", "plan", false], ["default plan auto", "agent", true]]) {
       process.env.ASKING_STUB_MODES = modes;
       const { raw, delegate, answer } = await connect(false);
       try {
-        const first = payload(await delegate("run ask", { mode }));
+        const first = payload(await delegate("run ask", { mode, approvals }));
         if (asksFirst) { assert.equal(first.asks[0].action, action(1)); continue; }
         assert.deepEqual(first.asks, asks(2, 1));
         const out = payload(await answer(both(1)));
