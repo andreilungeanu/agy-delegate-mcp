@@ -445,6 +445,13 @@ test("a reply agy broke off and began again is left out of the result", async ()
   assert.equal((await replayResult([runCommand("c1", "npm test"), runCommand("c1", "npm test", "completed", 0), ...again])).result, "The answer is 42.");
 });
 
+test("a blank message after the answer does not replace it", async () => {
+  const blank = [msgChunk("The answer is 42.", "step-3"), usageFrame, msgChunk("\n\n", "step-5"), usageFrame];
+  assert.equal((await replayResult(blank)).result, "The answer is 42.");
+  const split = [msgChunk("The ans", "step-3"), usageFrame, msgChunk("\n\n", "step-5"), msgChunk("It is", "step-5"), msgChunk("\n\n", "step-5"), msgChunk("42.", "step-5"), usageFrame];
+  assert.equal((await replayResult(split)).result, "It is\n\n42.");
+});
+
 const twoMessages = [msgChunk("It runs.", "step-3"), usageFrame, msgChunk("\n\nIt said 77.", "step-5"), usageFrame];
 
 test("a message before a subagent's or a daemon's report stays in the result", async () => {

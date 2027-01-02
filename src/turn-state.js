@@ -197,6 +197,12 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       state.resultChunks.length = 0;
     },
 
+    // agy opens a message with line breaks, and one that says nothing more replaces nothing.
+    opensBlank(up) {
+      return up.sessionUpdate === "agent_message_chunk" && up.messageId !== undefined && up.messageId !== state.messageId
+        && !String(up.content?.text ?? "").trim();
+    },
+
     // A second message with no tool call in between replaces the first: agy threw that reply away (a
     // dropped stream, the output limit, a malformed call) and asked its model again (measured, agy 1.6.7).
     startMessage(id) {

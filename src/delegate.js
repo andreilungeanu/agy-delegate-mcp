@@ -238,6 +238,7 @@ export async function runDelegate({
     const subagent = isSubagentCall(up.toolCallId, sessionId);
     state.lastFrameAt = Date.now();
     state.usageAfterActivity = up.sessionUpdate === "usage_update";
+    if (state.opensBlank(up)) return limitWait();
     if (!subagent) {
       state.noteModelError(up);
       state.noteReply(up);
