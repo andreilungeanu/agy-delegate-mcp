@@ -68,8 +68,8 @@ const liveRuns = createLiveRuns();
 
 // Loaded at connect: only what a caller needs to decide whether to delegate. Call-time facts go on
 // the parameter descriptions.
-export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. What agy asks comes back for you to answer, now and then permission for an action. A run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
-const ALWAYS_APPROVE_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every action runs unasked (AGY_DELEGATE_ALWAYS_APPROVE); agy's questions come back for you to answer. A run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
+export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. What agy asks comes back for you to answer, now and then permission for an action. A run can reach any file the user can, so keep workspace tight and review git status and the diff afterwards.`;
+const ALWAYS_APPROVE_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every action runs unasked (AGY_DELEGATE_ALWAYS_APPROVE); agy's questions come back for you to answer. A run can reach any file the user can, so keep workspace tight and review git status and the diff afterwards.`;
 
 // Strict: an unknown key is almost always a typo, and a dropped resumeSessionId starts a new session.
 export const delegateInputSchema = z.object({

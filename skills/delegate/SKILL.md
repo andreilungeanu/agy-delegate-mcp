@@ -32,8 +32,8 @@ and any assumption it made.
 
 ## After the run
 
-1. Read the git diff, whatever the mode, and run the tests yourself. `filesReportedByEditTools` misses
-   files written by shell commands.
+1. Read `git status` and the git diff, whatever the mode, and run the tests yourself.
+   `filesReportedByEditTools` misses files written by shell commands.
 2. Unanswered `questions`, or a failed criterion on a sound approach: resume the session. For a wrong
    approach, after two failed resumes, or when `context.used` nears `context.size`, start over with a
    rewritten brief.

@@ -265,7 +265,7 @@ test("server advertises instructions, output schemas, and conservative tool anno
     // never load the skill see only this string.
     const instructions = client.getInstructions();
     assert.match(instructions, /What agy asks comes back for you to answer/);
-    assert.match(instructions, /any file the user can.*review the git diff/);
+    assert.match(instructions, /any file the user can.*review git status and the diff/);
     const listed = await client.listTools();
     const tools = Object.fromEntries(listed.tools.map((tool) => [tool.name, tool]));
     for (const tool of listed.tools) {
