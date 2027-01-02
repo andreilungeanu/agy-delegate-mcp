@@ -55,7 +55,7 @@ export function createRequestRouter({ respond, respondError, approvals = () => "
           // Once, either way: no standing rule.
           if (answer !== "cancelled") pick = opts.find((o) => o.kind === (answer === "allow" ? "allow_once" : "reject_once"));
           onAnswer?.(approval, answer, toolCallId);
-        } else {
+        } else if (!turnOver?.aborted) {
           // The allow kinds only: selecting a reject option would read as approving the denial.
           pick = opts.find((o) => o.kind === "allow_always") || once[0];
         }

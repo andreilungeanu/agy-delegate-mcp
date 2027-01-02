@@ -69,6 +69,16 @@ test("an answered request is allowed or refused once, never by a standing rule",
   }
 });
 
+test("a request that comes after a cancel is answered cancelled, whatever approvals says", async () => {
+  const over = new AbortController();
+  over.abort();
+  for (const approvals of ["always", "auto"]) {
+    const { router, responses } = harness({ approvals: () => approvals, ask: async () => undefined, turnOver: over.signal });
+    await router("1", "session/request_permission", { toolCall: { title: "ls" }, options: ONCE });
+    assert.deepEqual(responses[0].result, { outcome: { outcome: "cancelled" } }, approvals);
+  }
+});
+
 test("a request with several ways to allow comes back as a question, whatever approvals says", async () => {
   for (const [answer, outcome] of [["Green", { outcome: "selected", optionId: "g" }], ["Blue", { outcome: "cancelled" }]]) {
     const asked = [];
