@@ -6,8 +6,9 @@ What a field or failure `reason` means, where its name does not say so.
 
 - `model`: the base id, such as `gemini-4-neon`; a suffixed id such as `gemini-4-neon-high` fails. Omitted,
   a new session runs `gemini-helium`, or agy's default where the account lacks that.
-- `approvals`: a resume takes those of its own call. agy asks for each command in `plan`, and
-  where it offers no `auto` mode (`doctor` with `deep: true` lists `session.modes`).
+- `approvals`: a resume takes those of its own call. `auto` holds only in agy's auto mode:
+  in `plan` every action runs unasked. Where agy offers no `auto` mode (`doctor` with `deep: true`
+  lists `session.modes`) it does so in every mode, with a `protocolWarnings` entry.
 - `effort`: matched exactly against the levels the model offers.
 - A resume keeps the `model` and `effort` last set on the session; a new `model` drops the old `effort`.
   Without a record of them (none, or none for 90 days) it runs the default, with a `protocolWarnings` entry.

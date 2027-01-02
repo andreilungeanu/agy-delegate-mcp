@@ -77,8 +77,8 @@ not fail the call.
   mode does not clear, or that matches an ask rule in agy's settings; a deny rule fails the call
   and the turn goes on. The caller's `allow` selects `allow_once` or `reject_once`, and no answer within
   25 minutes selects `reject_once`; agy ends the turn on a refusal, with no message. A request with several
-  `allow_once` options goes out as a question. With `approvals: "always"`
-  the bridge selects the broadest allow option by `kind`
+  `allow_once` options goes out as a question. With `approvals: "always"`, in `plan`, or when
+  the session's modes lack `auto`, the bridge selects the broadest allow option by `kind`
   (`allow_always`, else `allow_once`). If agy offers no matching option the request is answered
   `cancelled`.
 - **Questions**: the bridge advertises form elicitation, so agy sends `ask_question` as

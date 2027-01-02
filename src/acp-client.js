@@ -146,7 +146,8 @@ export class AcpClient extends EventEmitter {
     this.router = createRequestRouter({
       respond: (id, r) => this.peer.respond(id, r),
       respondError: (id, c, m) => this.peer.respondError(id, c, m),
-      approvals: this.approvals,
+      // Read at each request: what the session offers can change it.
+      approvals: () => this.approvals,
       onAnswer: this.onAnswer,
       turnOver: this._turnOver.signal,
       ask: this.ask && (async (asks, context) => {

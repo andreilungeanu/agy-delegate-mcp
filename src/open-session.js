@@ -53,10 +53,10 @@ export async function openSession(client, resumeSessionId, workspace, retryMs) {
 }
 
 // agy leaves auto out of a session's modes where the machine or the account has none, a session on an API
-// key included. In default it asks before each command, and each request goes to the caller. No list, no check.
-function offeredMode(sessionModes, mode) {
+// key included. No list, no check.
+function lacksAuto(sessionModes) {
   const offered = Array.isArray(sessionModes?.availableModes) ? sessionModes.availableModes : [];
-  return mode === "auto" && offered.length > 0 && !offered.some((m) => m?.id === "auto") ? "default" : mode;
+  return offered.length > 0 && !offered.some((m) => m?.id === "auto");
 }
 
 // Sent only when the selected model advertises the exact value, so a bad one never reaches a billed
@@ -137,9 +137,15 @@ export async function configureSession(client, { sessionId, resumed, model, effo
   if (!isSettled()) await recordSettings(sessionId, { model: targetModel ?? servedModel, effort: targetEffort });
   // What agy reported in force, never the requested value.
   const effectiveEffort = effortSettings(options);
-  await client.setMode(sessionId, offeredMode(client.sessionModes, mode));
+  const noAuto = lacksAuto(client.sessionModes);
+  await client.setMode(sessionId, noAuto && mode === "auto" ? "default" : mode);
   /** @type {string[]} */
   const warnings = [];
+  // Outside auto agy asks before each command (measured, agy 1.6.7), which would stop the turn at every one.
+  if (client.approvals === "auto" && (noAuto || mode !== "auto")) {
+    client.approvals = "always";
+    if (noAuto) warnings.push("agy offers no auto mode here, so its commands ran outside its sandbox and every action it asked permission for was approved.");
+  }
   if (defaultUnavailable) {
     warnings.push(`${DEFAULT_MODEL}, the default model, is not offered on this account, so agy's default${servedModel ? ` (${servedModel})` : ""} ran. Pass model to choose one.`);
   }

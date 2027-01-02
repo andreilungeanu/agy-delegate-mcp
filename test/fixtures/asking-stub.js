@@ -69,6 +69,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     return void play(m.id, m.params.prompt[0].text.split(" "));
   }
   if (m.method === "initialize") caps = m.params.clientCapabilities;
-  const results = { initialize: { protocolVersion: 1, agentCapabilities: {} }, "session/new": { sessionId: SID } };
+  const results = { initialize: { protocolVersion: 1, agentCapabilities: {} }, "session/new": { sessionId: SID, ...(process.env.ASKING_STUB_MODES ? { modes: { currentModeId: "default", availableModes: process.env.ASKING_STUB_MODES.split(" ").map((id) => ({ id, name: id })) } } : {}) } };
   if (m.id !== undefined) out({ id: m.id, result: results[m.method] ?? {} });
 });

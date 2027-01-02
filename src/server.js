@@ -74,7 +74,7 @@ export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work
 export const delegateInputSchema = z.object({
   spec: z.string().trim().min(1, "spec must not be blank").describe("The whole brief, sent as written: goal, scope, the user's decisions in their own words, acceptance criteria. Point at files rather than pasting them."),
   mode: z.enum(["agent", "plan", "ask"]).default("agent").describe("agent implements, plan returns a plan, ask answers. plan and ask instruct agy; they do not limit it."),
-  approvals: z.enum(["auto", "always"]).default("auto").describe("auto: an action agy asks permission for comes back for you to allow or refuse with answer. always: it runs unasked; only when the user asks for that."),
+  approvals: z.enum(["auto", "always"]).default("auto").describe("auto: an action agy asks permission for comes back for you to allow or refuse with answer, except in plan. always: it runs unasked; only when the user asks for that."),
   resumeSessionId: z.string().trim().optional().describe("The session to continue, or the task id of a delegate run as an MCP task."),
   workspace: z.string().trim().min(1, "workspace must not be blank").describe("Absolute path of the directory to work in, the smallest existing one that holds the task's files. agy can reach beyond it."),
   additionalDirectories: z.array(z.string()).optional().describe("More existing directories the task spans, such as a second repository. Pass them again on a resume."),

@@ -72,7 +72,7 @@ test("an answered request is allowed or refused once, never by a standing rule",
 test("a request with several ways to allow comes back as a question, whatever approvals says", async () => {
   for (const [answer, outcome] of [["Green", { outcome: "selected", optionId: "g" }], ["Blue", { outcome: "cancelled" }]]) {
     const asked = [];
-    const { router, responses } = harness({ approvals: "always", ask: async (asks) => { asked.push(...asks); return [{ id: "q1", answer }]; } });
+    const { router, responses } = harness({ approvals: () => "always", ask: async (asks) => { asked.push(...asks); return [{ id: "q1", answer }]; } });
     await router("1", "session/request_permission", { toolCall: { title: "Which color?" }, options: [
       { optionId: "r", name: "Red", kind: "allow_once" }, { optionId: "g", name: "Green", kind: "allow_once" }, { optionId: "skip", name: "Skip", kind: "reject_once" },
     ] });

@@ -156,6 +156,27 @@ test("approvals always runs every action unasked, and still hands back a questio
   }
 });
 
+test("outside agy's auto mode actions run unasked, with a warning where it offers none, and a question still comes back", async () => {
+  try {
+    for (const [modes, mode, asksFirst] of [["default plan", "agent", false], ["default plan", "plan", false], ["default plan auto", "plan", false], ["default plan auto", "agent", true]]) {
+      process.env.ASKING_STUB_MODES = modes;
+      const { raw, delegate, answer } = await connect(false);
+      try {
+        const first = payload(await delegate("run ask", { mode }));
+        if (asksFirst) { assert.equal(first.asks[0].action, action(1)); continue; }
+        assert.deepEqual(first.asks, asks(2, 1));
+        const out = payload(await answer(both(1)));
+        assert.equal(JSON.parse(out.result).replies[0].outcome.optionId, "allow");
+        assert.equal(!!out.protocolWarnings?.some((w) => w.startsWith("agy offers no auto mode here")), !modes.includes("auto"));
+      } finally {
+        await raw.close();
+      }
+    }
+  } finally {
+    delete process.env.ASKING_STUB_MODES;
+  }
+});
+
 test("an action takes allow and no text, and a wrong reply sends nothing", async () => {
   const { raw, delegate, answer } = await connect(false);
   try {

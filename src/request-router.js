@@ -28,13 +28,13 @@ export function describeApproval(params) {
  * @param {{
  *   respond: (id: any, result: any) => void,
  *   respondError: (id: any, code: number, message: string) => void,
- *   approvals?: Approvals,
+ *   approvals?: () => Approvals,
  *   ask?: (asks: import("./live-runs.js").Ask[], context: { toolCallId?: string }) => Promise<import("./live-runs.js").Reply[] | undefined>,
  *   onAnswer?: (approval: Approval, answer: Answer, toolCallId?: any) => void,
  *   turnOver?: AbortSignal,
  * }} deps
  */
-export function createRequestRouter({ respond, respondError, approvals = "auto", ask, onAnswer, turnOver }) {
+export function createRequestRouter({ respond, respondError, approvals = () => "auto", ask, onAnswer, turnOver }) {
   return async function handle(id, method, params) {
     try {
       if (method === "session/request_permission") {
@@ -47,7 +47,7 @@ export function createRequestRouter({ respond, respondError, approvals = "auto",
           const names = once.map((o) => String(o.name ?? o.optionId));
           const reply = (await ask([{ question: String(params.toolCall?.title ?? "Which one?"), options: names }], { toolCallId }))?.[0];
           pick = once[names.indexOf(reply?.answer?.trim() ?? "")];
-        } else if (ask && approvals === "auto") {
+        } else if (ask && approvals() === "auto") {
           const approval = describeApproval(params);
           const reply = (await ask([approval], { toolCallId }))?.[0];
           const answer = turnOver?.aborted ? "cancelled" : !reply ? "unanswered" : reply.allow === true ? "allow" : "refused";
