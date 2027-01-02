@@ -14,6 +14,14 @@ test("runDelegate sends only a text block when no contextFiles are given", async
   assert.deepEqual(track.blocks, [{ type: "text", text: "do it" }]);
 });
 
+test("a contextFile named as Git Bash writes it is found", { skip: process.platform !== "win32" && "Windows drives" }, async () => {
+  const track = {};
+  const file = path.resolve("package.json");
+  const out = await runDelegate({ spec: "x", workspace: process.cwd(), contextFiles: [`/${file[0].toLowerCase()}${file.slice(2).replaceAll("\\", "/")}`], clientFactory: promptTextFactory(track) });
+  assert.equal(track.blocks[1]?.name, "package.json");
+  assert.equal(out.protocolWarnings, undefined);
+});
+
 test("runDelegate attaches contextFiles as resource_link blocks", async () => {
   const track = {};
   const out = await runDelegate({

@@ -36,7 +36,9 @@ export async function buildContextBlocks(contextFiles, workspace, client, warnin
   const identKey = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
   for (const entry of contextFiles || []) {
     if (typeof entry !== "string" || !entry.trim()) continue;
-    const abs = path.resolve(workspace || process.cwd(), entry);
+    // Git Bash writes C:/x as /c/x, which Windows takes for a folder c on the workspace's drive.
+    const named = process.platform === "win32" ? entry.replace(/^\/([a-z])(?=\/)/i, "$1:") : entry;
+    const abs = path.resolve(workspace || process.cwd(), named);
     let canonical;
     try {
       canonical = realpathSync(abs);
