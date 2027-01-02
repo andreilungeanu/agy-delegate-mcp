@@ -110,7 +110,7 @@ test("a refused action does not run, and the result says so", async () => {
     const out = payload(await answer([{ id: "a1", allow: false }]));
     assert.equal(out.approvedActions, undefined);
     assert.equal(out.execution.commands[0].status, "failed");
-    assert.ok(out.protocolWarnings.includes(`Not approved: ${action(1)}, because it was refused. Do it yourself only if the user agrees.`));
+    assert.deepEqual(out.protocolWarnings, [`Not approved: ${action(1)}, because it was refused. Do it yourself only if the user agrees.`]);
   } finally {
     await raw.close();
   }

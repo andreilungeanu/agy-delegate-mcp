@@ -113,11 +113,11 @@ export function buildResult(turn, state, {
   } else if (!finalMessageAvailable && state.discardedResult) {
     result = state.discardedResult;
     resultSource = "pre-tool-fallback";
-    protocolWarnings.push(
+    if (!state.refusedLast) protocolWarnings.push(
       "the agent ran a tool after its last message and never spoke again, so no final message closed the turn."
       + " result carries the last message before that tool call — it may be a preamble rather than the answer."
     );
-  } else if (!finalMessageAvailable) {
+  } else if (!finalMessageAvailable && !state.refusedLast) {
     protocolWarnings.push("the agent ended the turn without emitting any message; result is empty.");
   }
   for (const id of state.daemons) {

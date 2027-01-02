@@ -88,6 +88,8 @@ function freshFields() {
     // The same for subagents' calls, which neither end nor interrupt what agy itself says.
     subagentCalls: new Set(),
     approvals: new Map(),
+    // agy ends its turn on a refusal, with no message.
+    refusedLast: false,
     // Commands agy started with IsDaemon (a dev server): they run until agy exits, so they hold
     // neither the turn nor the final message.
     daemons: new Set(),
@@ -215,6 +217,7 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
 
     startTool(toolCallId, status, name) {
       if (toolCallId != null && name) state.toolNames.set(toolCallId, String(name));
+      state.refusedLast = false;
       if (REPORTS_LATER.test(name)) state.severalMessages = true;
       state.unfinishedToolText = "";
       state.sawToolCall = true;
@@ -323,6 +326,7 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
       // A command runs from its approval on, not from its request.
       const rec = state.toolCallRecords.get(toolCallId);
       if (rec) rec.startedAt = Date.now();
+      state.refusedLast = answer !== "allow";
       const key = `${action}\n${details}`;
       state.approvals.set(key, { action, answer, allowed: answer === "allow" || state.approvals.get(key)?.allowed === true });
     },
