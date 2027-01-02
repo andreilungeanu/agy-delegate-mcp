@@ -22,6 +22,10 @@ test("paths outside the workspace stay absolute", () => {
   assert.deepEqual(out, [outside]);
 });
 
+test("a name that begins with two dots is inside the workspace", () => {
+  assert.deepEqual(normalizeAgentReportedFiles([abs("..env"), abs(path.join("..cache", "a.txt")), abs("..")], ROOT), ["..env", "..cache/a.txt", abs("..")]);
+});
+
 test("uses forward slashes for workspace-relative paths", () => {
   const out = normalizeAgentReportedFiles([abs(path.join("deep", "nested", "f.txt"))], ROOT);
   assert.deepEqual(out, ["deep/nested/f.txt"]);

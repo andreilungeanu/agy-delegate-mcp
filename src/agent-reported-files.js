@@ -12,7 +12,7 @@ export function fromAgentPath(p) {
 function relativize(abs, workspace) {
   if (!workspace) return abs;
   const r = path.relative(workspace, abs);
-  if (!r || r.startsWith("..") || path.isAbsolute(r)) return abs;
+  if (!r || r === ".." || r.startsWith(`..${path.sep}`) || path.isAbsolute(r)) return abs;
   return r.split(path.sep).join("/");
 }
 
