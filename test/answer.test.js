@@ -18,9 +18,9 @@ const asks = (step, from) => questions(step).map((question, i) => ({ id: `q${fro
 const both = (from, name = "beta", colors = "red") => [{ id: `q${from}`, answer: name }, { id: `q${from + 1}`, answer: colors }];
 
 // A host over the asking agent. Each call resolves to the tool result, read from its task if it got one.
-async function connect(tasks, { extra, runs = createLiveRuns({ askCount: 0 }) } = {}) {
+async function connect(tasks, { extra, runs = createLiveRuns({ askCount: 0 }), store = createTaskStore() } = {}) {
   const pids = [];
-  const raw = await connectRaw({ runDelegate: realOver("asking-stub.js", extra, pids), tasks: createTaskStore(), runs, forceGraceMs: 100 });
+  const raw = await connectRaw({ runDelegate: realOver("asking-stub.js", extra, pids), tasks: store, runs, forceGraceMs: 100 });
   const request = (name, args) => raw.send("tools/call", { name, arguments: args }, { tasks });
   const tool = async (name, args) => {
     const { result } = await request(name, args).reply;
@@ -303,6 +303,21 @@ test("an answer that misses, repeats or invents an id sends nothing, and the tur
       [[...both(1), { id: "q1", answer: "x" }], "an id has more than one reply"],
     ]) assert.equal((await answer(replies)).content[0].text, `answer failed [invalid-replies]: ${problem}. Nothing was sent to agy; reply again.`);
     assert.equal(JSON.parse(payload(await answer(both(1))).result).replies.length, 1);
+  } finally {
+    await raw.close();
+  }
+});
+
+test("a task id still names its turn when the task ended over an hour ago", async () => {
+  let later = 0;
+  const { raw, delegate, tool, agentGone } = await connect(true, { store: createTaskStore({ now: () => Date.now() + later }) });
+  try {
+    const { taskId } = await delegate("ask");
+    later = 2 * 60 * 60 * 1000;
+    assert.deepEqual(payload(await tool("steer", { sessionId: taskId, message: "go left" })), { status: "waiting", sessionId: SID });
+    assert.deepEqual(payload(await tool("cancel", { sessionId: taskId })), { status: "cancelled", sessionId: SID });
+    assert.ok(await agentGone());
+    assert.deepEqual(payload(await tool("cancel", { sessionId: taskId })), { status: "not-running", sessionId: SID });
   } finally {
     await raw.close();
   }

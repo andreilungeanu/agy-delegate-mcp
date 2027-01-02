@@ -179,7 +179,7 @@ export async function runDelegateTool({
       onPromptSent: onPromptSent && ((sessionId, resumeNote) => onPromptSent(sessionId, handle, resumeNote)),
       onSessionReady: (sessionId, client) => {
         capturedSessionId = sessionId;
-        handle = { client, cancelRequested: false };
+        handle = { client, cancelRequested: false, ended: false };
         registerInFlight(inFlight, sessionId, handle);
         seenSessions.add(sessionId);
         // Sent as the session opens, so a host that calls tools concurrently can cancel or steer
@@ -239,11 +239,12 @@ export function buildServer({
   // every turn running on it.
   /** @param {string} id */
   const targetOf = (id) => {
-    const task = tasks.get(id);
-    if (!task?.sessionId) return { sessionId: id, handles: flights.get(id) };
+    const sessionId = tasks.sessionOf(id);
+    if (!sessionId) return { sessionId: id, handles: flights.get(id) };
     // A completed task's run can still be open, waiting for an answer.
-    const running = task.status !== "cancelled" && flights.get(task.sessionId)?.has(task.handle);
-    return { sessionId: task.sessionId, handles: new Set(running ? [task.handle] : []) };
+    const task = tasks.get(id);
+    const running = task && task.status !== "cancelled" && flights.get(sessionId)?.has(task.handle);
+    return { sessionId, handles: new Set(running ? [task.handle] : []) };
   };
 
   // Follows a run for one call, as an MCP task where the host takes one.

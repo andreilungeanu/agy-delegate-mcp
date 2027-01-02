@@ -31,11 +31,12 @@ export function createTaskStore({ now = Date.now, retainMs = RETAIN_MS } = {}) {
   // A dropped task's session, so its id still resumes it: the host shows the model only the task id.
   /** @type {Map<string, string>} */
   const sessions = new Map();
-  // A running task is never dropped: its id is the host's only handle on the run.
+  // A task whose turn still runs is never dropped: its id is the host's only handle on the run. A completed one's
+  // can be waiting for an answer.
   const prune = () => {
     const t = now();
     for (const task of tasks.values()) {
-      if (task.endedAt === undefined || t - task.endedAt <= retainMs) continue;
+      if (task.endedAt === undefined || t - task.endedAt <= retainMs || task.handle?.ended === false) continue;
       tasks.delete(task.taskId);
       if (task.sessionId) sessions.set(task.taskId, task.sessionId);
     }
