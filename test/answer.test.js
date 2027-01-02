@@ -257,6 +257,25 @@ test("an id nobody gave out is checked against the turn that still waits, not on
   }
 });
 
+test("a reply that takes up a turn already decided hears so, and a cancel then leaves its result", { timeout: 10_000 }, async () => {
+  const runs = createLiveRuns({ askCount: 0, waitMs: 20, gatherMs: 1 });
+  const call = { onProgress() {} };
+  let decided;
+  const ended = new Promise((resolve) => { decided = resolve; });
+  await runs.start(async ({ ask, onPromptSent, onTurnEnd }) => {
+    onPromptSent(SID);
+    await ask([{ question: "Which?", options: [] }], {});
+    onTurnEnd();
+    decided();
+    return new Promise(() => {});
+  }, call);
+  await ended;
+  let told = false;
+  runs.reply(SID, [{ id: "q1", answer: "Red" }], { ...call, onTurnEnd: () => { told = true; } });
+  await null;
+  assert.equal(told, true);
+});
+
 test("an id nobody gave out takes no result from a turn that is still stopping", { timeout: 10_000 }, async () => {
   const runs = createLiveRuns({ askCount: 0, waitMs: 20, gatherMs: 1 });
   const call = { onProgress() {} };

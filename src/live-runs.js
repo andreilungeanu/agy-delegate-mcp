@@ -15,7 +15,7 @@ const RETAIN_MS = 60 * 60 * 1000;
 /** @typedef {{ signal?: AbortSignal, onProgress: (message: string) => void, onPromptSent?: (...sent: any[]) => void, onTurnEnd?: () => void }} Call */
 /**
  * @typedef {{
- *   ac: AbortController, call?: Call, end?: (result: any) => void, sent?: any[], result?: any, expired: boolean,
+ *   ac: AbortController, call?: Call, end?: (result: any) => void, sent?: any[], ended?: boolean, result?: any, expired: boolean,
  *   open: Set<{ asks: Map<string, Ask>, said?: string, shown: boolean, resolve: (replies?: Reply[]) => void }>,
  *   handedBack: Set<string>,
  *   gathering?: NodeJS.Timeout, waiting?: NodeJS.Timeout,
@@ -85,6 +85,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
     clearTimeout(run.waiting);
     run.expired = false;
     run.call = call;
+    if (run.ended) call.onTurnEnd?.();
     run.end = (result) => {
       call.signal?.removeEventListener("abort", stop);
       run.call = run.end = undefined;
@@ -106,7 +107,7 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
         signal: run.ac.signal,
         onProgress: (message) => run.call?.onProgress(message),
         onPromptSent: (...sent) => { run.sent = sent; run.call?.onPromptSent?.(...sent); },
-        onTurnEnd: () => run.call?.onTurnEnd?.(),
+        onTurnEnd: () => { run.ended = true; run.call?.onTurnEnd?.(); },
         ask: (asks, { said, turnOver }) => new Promise((resolve) => {
           if (run.expired || turnOver?.aborted) return resolve(undefined);
           // Counted on, and by a new server from elsewhere, so a late reply cannot land on another turn's question or action.
