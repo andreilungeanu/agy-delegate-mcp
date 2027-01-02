@@ -59,6 +59,7 @@ for (const [host, tasks] of HOSTS) {
     try {
       const { taskId } = await delegate("ask");
       assert.deepEqual(payload(await tool("cancel", { sessionId: taskId ?? SID })), { status: "cancelled", sessionId: SID });
+      assert.equal((await delegate("carry on", { resumeSessionId: SID })).content[0].text, `delegate failed [session-waiting]: session ${SID} is still stopping after the cancel. Retry in a few seconds.`);
       assert.ok(await agentGone(), "a cancelled turn ends without an answer");
       const out = payload(await answer(both(1)));
       assert.equal(out.cancelRequested, true);

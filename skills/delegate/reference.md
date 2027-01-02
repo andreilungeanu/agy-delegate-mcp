@@ -56,7 +56,7 @@ session has opened, a second block holds what the run had reached, with the fiel
 | `invalid-spec`, `invalid-workspace`, `invalid-mode`, `unknown-model` | Fix the argument the message names. |
 | `invalid-effort` | No prompt was sent. With `Accepted: [...]`, retry the named session with the full `spec` and a listed level. With `Advertised: [...]`, report it: the bridge did not recognize the option. |
 | `effort-options-unavailable` | No prompt was sent. Retry the named session once with the full `spec`, then run `doctor`. |
-| `session-waiting` | The session's turn is still open: `answer` it, or `cancel` it first. |
+| `session-waiting` | The session's turn is still open: `answer` it, or `cancel` it first. After a cancel, retry in a few seconds. |
 | `not-waiting` | No turn waits on that session, or an earlier `answer` still follows it. |
 | `invalid-replies` | Nothing reached agy. Send all the replies again. |
 | `not-signed-in` | Ask the user to run `agy` once in a terminal and sign in. |

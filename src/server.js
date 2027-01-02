@@ -272,7 +272,10 @@ export function buildServer({
       // Claude Code tells the model a task's id and never its session id, even after a stop.
       const resumeSessionId = tasks.sessionOf(args.resumeSessionId) ?? args.resumeSessionId;
       if (runs.isLeft(resumeSessionId)) {
-        return failureResult("delegate", makeError("session-waiting", `session ${resumeSessionId} still has an open turn. Continue it with the answer tool, or cancel it first.`));
+        const stopping = [...flights.get(resumeSessionId) ?? []].every((handle) => handle.cancelRequested);
+        return failureResult("delegate", makeError("session-waiting", `session ${resumeSessionId} ${stopping
+          ? "is still stopping after the cancel. Retry in a few seconds."
+          : "still has an open turn. Continue it with the answer tool, or cancel it first."}`));
       }
       return follow(ctx, (call) => runs.start((over) => runDelegateTool({ args: { ...args, resumeSessionId }, ctx, runDelegate, inFlight: flights, seenSessions, ...over }), call));
     }
