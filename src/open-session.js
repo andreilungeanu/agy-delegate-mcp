@@ -53,7 +53,7 @@ export async function openSession(client, resumeSessionId, workspace, retryMs) {
 }
 
 // agy leaves auto out of a session's modes where the machine or the account has none, a session on an API
-// key included. In default it asks before each command, which the request router approves. No list, no check.
+// key included. In default it asks before each command, and each request goes to the caller. No list, no check.
 function offeredMode(sessionModes, mode) {
   const offered = Array.isArray(sessionModes?.availableModes) ? sessionModes.availableModes : [];
   return mode === "auto" && offered.length > 0 && !offered.some((m) => m?.id === "auto") ? "default" : mode;

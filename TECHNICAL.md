@@ -7,7 +7,7 @@ Details for integrators and contributors. For a quick start, see [README.md](REA
 MCP host (orchestrator) → MCP `delegate` tool → this bridge → **agy** over ACP (stdio JSON-RPC),
 launched as `agy acp --disable-telemetry`.
 
-The bridge auto-approves every permission request and returns named fields (`sessionId`, `filesReportedByEditTools`, optional `plan` and `artifacts`) instead of scraping stdout.
+The bridge hands agy's permission requests and questions to the host and returns named fields (`sessionId`, `filesReportedByEditTools`, optional `plan` and `artifacts`) instead of scraping stdout.
 
 ## `delegate` tool
 
@@ -28,7 +28,7 @@ rejected by the MCP SDK before the tool runs.
 
 ### Other tools
 
-- **`answer`** — replies to agy's questions and continues the turn.
+- **`answer`** — replies to agy's questions and permission requests and continues the turn.
 - **`cancel`** — best-effort cancel of an in-flight delegation.
 - **`steer`** — sends a new instruction into an in-flight delegation's running turn.
 - **`list_sessions`** — lists the sessions opened in a workspace, to find a lost id.
@@ -75,9 +75,12 @@ not fail the call.
 
 - **Launch**: `agy acp --disable-telemetry`. agy sends `session/request_permission` for a call its
   mode does not clear, or that matches an ask rule in agy's settings; a deny rule fails the call
-  and the turn goes on. The bridge answers a request with the broadest allow option by `kind`
-  (`allow_always`, else `allow_once`); if neither is offered the request is answered `cancelled`
-  rather than selecting a reject.
+  and the turn goes on. The caller's `allow` selects `allow_once` or `reject_once`, and no answer within
+  25 minutes selects `reject_once`; agy ends the turn on a refusal, with no message. A request with several
+  `allow_once` options goes out as a question. With `approvals: "always"`
+  the bridge selects the broadest allow option by `kind`
+  (`allow_always`, else `allow_once`). If agy offers no matching option the request is answered
+  `cancelled`.
 - **Questions**: the bridge advertises form elicitation, so agy sends `ask_question` as
   `elicitation/create` and holds the turn until the reply. agy reads `decline` and `cancel` as skipped
   questions and works on, so after 25 minutes without an answer the bridge cancels the turn.

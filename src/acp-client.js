@@ -56,15 +56,20 @@ export function exitMessage({ code, signal, stderr, outputClosed }) {
 
 export class AcpClient extends EventEmitter {
   /**
-   * ask answers agy's questions mid-turn, or resolves to nothing; without it agy ends its turn on one.
+   * ask answers agy's questions and permission requests mid-turn, or resolves to nothing; without it agy ends its
+   * turn on a question, and its requests are approved, as they are with approvals "always".
    * @param {{
    *   spawnSpec?: any, cwd?: string, additionalDirectories?: string[], registry?: import("./proc.js").ChildRegistry,
-   *   ask?: (questions: import("./question-form.js").Question[], context: { toolCallId?: string, turnOver: AbortSignal }) => Promise<string[] | undefined>,
+   *   approvals?: import("./request-router.js").Approvals,
+   *   ask?: (asks: import("./live-runs.js").Ask[], context: { toolCallId?: string, turnOver: AbortSignal }) => Promise<import("./live-runs.js").Reply[] | undefined>,
+   *   onAnswer?: (approval: import("./request-router.js").Approval, answer: import("./request-router.js").Answer, toolCallId?: any) => void,
    * }} [opts]
    */
-  constructor({ spawnSpec, cwd, additionalDirectories = [], registry = children, ask } = {}) {
+  constructor({ spawnSpec, cwd, additionalDirectories = [], registry = children, approvals = "auto", ask, onAnswer } = {}) {
     super();
+    this.approvals = approvals;
     this.ask = ask;
+    this.onAnswer = onAnswer;
     this._asking = 0;
     // Aborted once the turn can take no answer.
     this._turnOver = new AbortController();
@@ -141,9 +146,12 @@ export class AcpClient extends EventEmitter {
     this.router = createRequestRouter({
       respond: (id, r) => this.peer.respond(id, r),
       respondError: (id, c, m) => this.peer.respondError(id, c, m),
-      ask: this.ask && (async (questions, context) => {
+      approvals: this.approvals,
+      onAnswer: this.onAnswer,
+      turnOver: this._turnOver.signal,
+      ask: this.ask && (async (asks, context) => {
         this._asking += 1;
-        try { return await this.ask?.(questions, { ...context, turnOver: this._turnOver.signal }); } finally { this._asking -= 1; }
+        try { return await this.ask?.(asks, { ...context, turnOver: this._turnOver.signal }); } finally { this._asking -= 1; }
       }),
     });
     return /** @type {Promise<void>} */ (new Promise((resolve, reject) => {

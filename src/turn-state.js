@@ -87,6 +87,7 @@ function freshFields() {
     activeToolCalls: new Set(),
     // The same for subagents' calls, which neither end nor interrupt what agy itself says.
     subagentCalls: new Set(),
+    approvals: new Map(),
     // Commands agy started with IsDaemon (a dev server): they run until agy exits, so they hold
     // neither the turn nor the final message.
     daemons: new Set(),
@@ -315,6 +316,14 @@ export function makeTurnState({ onProgress, progressThrottleMs = 2000 } = {}) {
     // The ask_question calls still open, in the order agy asked them.
     openQuestionCalls() {
       return [...state.activeToolCalls].filter((id) => state.isQuestion(id));
+    },
+
+    // agy can ask again for what was refused, so the last answer stands.
+    recordAnswer({ action, details }, answer, toolCallId) {
+      // A command runs from its approval on, not from its request.
+      const rec = state.toolCallRecords.get(toolCallId);
+      if (rec) rec.startedAt = Date.now();
+      state.approvals.set(`${action}\n${details}`, [action, answer]);
     },
 
     openQuestions() {

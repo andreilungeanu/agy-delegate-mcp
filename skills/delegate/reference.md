@@ -6,6 +6,8 @@ What a field or failure `reason` means, where its name does not say so.
 
 - `model`: the base id, such as `gemini-4-neon`; a suffixed id such as `gemini-4-neon-high` fails. Omitted,
   a new session runs `gemini-helium`, or agy's default where the account lacks that.
+- `approvals`: a resume takes those of its own call. agy asks for each command in `plan`, and
+  where it offers no `auto` mode (`doctor` with `deep: true` lists `session.modes`).
 - `effort`: matched exactly against the levels the model offers.
 - A resume keeps the `model` and `effort` last set on the session; a new `model` drops the old `effort`.
   Without a record of them (none, or none for 90 days) it runs the default, with a `protocolWarnings` entry.
@@ -13,11 +15,13 @@ What a field or failure `reason` means, where its name does not say so.
 ## Waiting
 
 `{status: "waiting", sessionId, asks, result?}`, where `result` is what agy said before it asked. Each
-entry of `asks` is `{id, question, options, multiSelect?, recommended?}`.
+entry of `asks` is a question, `{id, question, options, multiSelect?, recommended?}`, or an action agy
+wants to take, `{id, action, details?}`.
 
-`answer` takes `{id, answer}` for each: an option, several separated by commas with `multiSelect`, or
-your own text. After 25 minutes without one the turn is stopped; `answer` still returns its result
-for an hour.
+`answer` takes `{id, answer}` for a question: an option, several separated by commas with `multiSelect`, or
+your own text. For an action it takes `{id, allow}`. A refusal ends agy's turn with no message, so resume
+with what to do instead. After 25 minutes without a reply an action is refused and a question stops the
+turn; `answer` still returns its result for an hour.
 
 ## Result
 
@@ -27,6 +31,7 @@ for an hour.
 | `resultSource` | `"pre-tool-fallback"`: no closing message, so `result` is the last one before the final tool call and may be a preamble. `"unfinished-tool"`: the turn ended with a tool call still open; `result` is what agy said meanwhile. `"none"`: no message at all. |
 | `stopReason` | The turn did not end normally: a refusal, a cancel, or an output cap. |
 | `resumed` | Absent on a resume: the session started without its context; `protocolWarnings` says why. |
+| `approvedActions` | The actions you allowed. |
 | `questions` | Went unanswered, so the work that needs them is not done. Resume with the answers in `spec`. |
 | `plan` | `{path, overview?, detail?}` in `plan` mode; `detail` is the plan's markdown. |
 | `generatedImages` | Images agy made, in its own folder. Copy them where they belong. |
@@ -38,7 +43,7 @@ for an hour.
 | `usage` | Tokens of this turn, without its subagents'. |
 | `context` | `{used, size}` of the session, carried over a resume. |
 | `cancelRequested` | A cancel was sent during the turn. |
-| `protocolWarnings` | What was dropped, skipped, refused or left running. |
+| `protocolWarnings` | What was not approved, dropped, skipped, refused or left running. |
 
 ## Failures
 

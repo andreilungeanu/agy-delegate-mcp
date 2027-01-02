@@ -4,18 +4,22 @@
 
 `agy-delegate-mcp` spawns **agy** (`agy acp --disable-telemetry`) in your workspace. `agent` and
 `ask` run in agy's auto mode: commands run in agy's terminal sandbox, and agy reviews a command
-that needs to leave it. The bridge **auto-approves every permission request** agy sends over ACP,
-in every mode — `agent`, `plan` and `ask`. Each request is answered with the broadest allow option
-agy offered (`allow_always`, else `allow_once`).
+that needs to leave it. Each permission request agy sends over ACP, in any mode, goes to your MCP
+host, which allows that action once or refuses it; after 25 minutes without an answer it is refused.
+agy requests permission for some actions only: one its sandbox or its review clears runs without a
+request, and so do file edits.
+
+With `approvals: "always"` on a call, the bridge approves every request itself, with the broadest allow
+option agy offered (`allow_always`, else `allow_once`).
 
 In `plan`, commands run outside the sandbox. So do those of `agent` and `ask` where agy offers no auto
 mode, as on an API key, a business account or a machine that cannot run its
-[sandbox](https://antigravity.google/docs/sandbox/): they run in agy's default mode there. `doctor`
-with `deep: true` lists `auto` in `session.modes` when agy offers it.
+[sandbox](https://antigravity.google/docs/sandbox/). agy requests permission for each command in both
+cases. `doctor` with `deep: true` lists `auto` in `session.modes`
+when agy offers it.
 
 The permission rules in agy's own settings still apply. A command that matches a deny rule is
-refused and the run goes on; one that matches an ask rule raises a request, which the bridge
-approves.
+refused and the run goes on; one that matches an ask rule raises a request.
 
 `workspace` is the agent's working directory, and a run can reach outside it. `mode` is
 passed to the agent as an instruction, so `plan` and `ask` describe how it behaves rather

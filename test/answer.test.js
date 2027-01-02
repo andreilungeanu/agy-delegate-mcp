@@ -84,6 +84,91 @@ for (const [host, tasks] of HOSTS) {
   });
 }
 
+const action = (n) => `git push --force origin step-${n}`;
+for (const [host, tasks] of HOSTS) {
+  test(`${host} allows an action, and agy's turn goes on`, async () => {
+    const { raw, pids, delegate, answer } = await connect(tasks);
+    try {
+      const first = await delegate("run ask");
+      assert.deepEqual(z.object(waitingOutputShape).strict().parse(payload(first)), { status: "waiting", sessionId: SID, asks: [{ id: "a1", action: action(1) }], result: "Before step 1." });
+      assert.deepEqual(payload(await answer([{ id: "a1", allow: true }], first.taskId)).asks, asks(2, 2));
+      const out = payload(await answer(both(2)));
+      z.object(delegateOutputShape).strict().parse(out);
+      assert.deepEqual(JSON.parse(out.result).replies[0], { outcome: { outcome: "selected", optionId: "allow" } });
+      assert.deepEqual(out.approvedActions, [action(1)]);
+      assert.equal(pids.length, 1);
+    } finally {
+      await raw.close();
+    }
+  });
+}
+
+test("a refused action does not run, and the result says so", async () => {
+  const { raw, delegate, answer } = await connect(false);
+  try {
+    await delegate("run");
+    const out = payload(await answer([{ id: "a1", allow: false }]));
+    assert.equal(out.approvedActions, undefined);
+    assert.equal(out.execution.commands[0].status, "failed");
+    assert.ok(out.protocolWarnings.includes(`Not approved: ${action(1)}, because it was refused. Do it yourself only if the user agrees.`));
+  } finally {
+    await raw.close();
+  }
+});
+
+test("an action nobody answers in time is refused", async () => {
+  const { raw, delegate, answer, agentGone } = await connect(false, { runs: createLiveRuns({ askCount: 0, waitMs: 100 }) });
+  try {
+    await delegate("run");
+    assert.ok(await agentGone());
+    const out = payload(await answer([{ id: "a1", allow: true }]));
+    assert.equal(out.approvedActions, undefined);
+    assert.equal(out.execution.commands[0].status, "failed");
+    assert.ok(out.protocolWarnings.some((w) => w.startsWith(`Not approved: ${action(1)}, because nobody answered in time`)));
+  } finally {
+    await raw.close();
+  }
+});
+
+test("a turn cancelled while an action waits does not run it", async () => {
+  const { raw, delegate, answer, tool, agentGone } = await connect(false);
+  try {
+    await delegate("run");
+    await tool("cancel", { sessionId: SID });
+    assert.ok(await agentGone());
+    const out = payload(await answer([{ id: "a1", allow: true }]));
+    assert.equal(out.cancelRequested, true);
+    assert.ok(out.protocolWarnings.some((w) => w.startsWith(`Not approved: ${action(1)}, because the turn ended first`)));
+  } finally {
+    await raw.close();
+  }
+});
+
+test("approvals always runs every action unasked, and still hands back a question", async () => {
+  const { raw, delegate, answer } = await connect(false);
+  try {
+    assert.deepEqual(payload(await delegate("run ask", { approvals: "always" })).asks, asks(2, 1));
+    const out = payload(await answer(both(1)));
+    assert.equal(JSON.parse(out.result).replies[0].outcome.optionId, "allow");
+    assert.equal(out.approvedActions, undefined);
+  } finally {
+    await raw.close();
+  }
+});
+
+test("an action takes allow and no text, and a wrong reply sends nothing", async () => {
+  const { raw, delegate, answer } = await connect(false);
+  try {
+    await delegate("run");
+    for (const [reply, problem] of [[{ answer: "yes" }, "a1 needs allow"], [{ allow: true, answer: "but not main" }, "a1 takes no answer"]]) {
+      assert.equal((await answer([{ id: "a1", ...reply }])).content[0].text, `answer failed [invalid-replies]: ${problem}. Nothing was sent to agy; reply again.`);
+    }
+    assert.deepEqual(payload(await answer([{ id: "a1", allow: true }])).approvedActions, [action(1)]);
+  } finally {
+    await raw.close();
+  }
+});
+
 test("a server started anew gives other ids, so a reply to the old one fits nothing", async () => {
   const askedId = async () => {
     const { content } = await createLiveRuns({ gatherMs: 0 }).start(({ ask }) => ask([questions(1)[0]], {}), { onProgress() {} });

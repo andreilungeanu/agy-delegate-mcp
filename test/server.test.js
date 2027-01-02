@@ -240,7 +240,7 @@ test("server advertises instructions, output schemas, and conservative tool anno
     // Assert the invariants a host cannot infer, not the prose carrying them: hosts that
     // never load the skill see only this string.
     const instructions = client.getInstructions();
-    assert.match(instructions, /auto-approved, in every mode/);
+    assert.match(instructions, /What agy asks comes back for you to answer/);
     assert.match(instructions, /any file the user can.*review the git diff/);
     const listed = await client.listTools();
     const tools = Object.fromEntries(listed.tools.map((tool) => [tool.name, tool]));
@@ -251,7 +251,7 @@ test("server advertises instructions, output schemas, and conservative tool anno
     assert.deepEqual(Object.keys(tools).sort(), ["answer", "cancel", "delegate", "doctor", "list_sessions", "steer"]);
     // The description is what a host reads immediately before calling, so it must not
     // reassert the workspace confinement the instructions just denied.
-    assert.match(tools.delegate.description, /every permission it requests is auto-approved, in any mode and anywhere on disk/i);
+    assert.match(tools.delegate.description, /agy can reach anywhere on disk, in any mode/);
     assert.match(tools.delegate.description, /Status waiting .*answer tool.*went unanswered: resume with resumeSessionId/);
     assert.ok(!/uses MCP elicitation/i.test(tools.delegate.description));
     assert.match(tools.delegate.description, /Leave model and effort unset unless the user asks/);

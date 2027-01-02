@@ -27,6 +27,7 @@ export const delegateOutputShape = {
     multiSelect: z.boolean().optional(),
     recommended: z.string().optional(),
   }).strict()).optional(),
+  approvedActions: z.array(z.string()).optional(),
   execution: z.object({
     toolCalls: z.record(z.string(), z.number()),
     commands: z.array(z.object({
@@ -56,13 +57,16 @@ export const delegateOutputShape = {
 export const waitingOutputShape = {
   status: z.literal("waiting"),
   sessionId: z.string(),
-  asks: z.array(z.object({
-    id: z.string(),
-    question: z.string(),
-    options: z.array(z.string()),
-    multiSelect: z.boolean().optional(),
-    recommended: z.string().optional(),
-  }).strict()),
+  asks: z.array(z.union([
+    z.object({
+      id: z.string(),
+      question: z.string(),
+      options: z.array(z.string()),
+      multiSelect: z.boolean().optional(),
+      recommended: z.string().optional(),
+    }).strict(),
+    z.object({ id: z.string(), action: z.string(), details: z.string().optional() }).strict(),
+  ])),
   result: z.string().optional(),
 };
 

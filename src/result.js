@@ -33,6 +33,8 @@ function planText({ path: file, inBrain, content }) {
   try { return readFileSync(file, "utf8"); } catch { return content; }
 }
 
+const REFUSED = { refused: "it was refused", unanswered: "nobody answered in time", cancelled: "the turn ended first" };
+
 const IMAGE = /\.(?:png|jpe?g|webp|gif)$/i;
 
 // agy saves an image it generates in its own folder for the session and no frame names it; images it was
@@ -130,8 +132,14 @@ export function buildResult(turn, state, {
       stopReason = turn.stopReason;
     }
   }
+  const approvedActions = [];
+  for (const [action, answer] of state.approvals.values()) {
+    if (answer === "allow") approvedActions.push(action);
+    else protocolWarnings.push(`Not approved: ${action}, because ${REFUSED[answer]}. Do it yourself only if the user agrees.`);
+  }
   /** @type {any} */
   const out = { result, ...sharedFields(state, { sessionId, resumed, workspace, replies }) };
+  if (approvedActions.length) out.approvedActions = approvedActions;
   if (questions.length) out.questions = questions;
   // resultSource appears only as a caveat.
   if (resultSource !== "post-tool" && resultSource !== "tool-free-stream") out.resultSource = resultSource;

@@ -68,12 +68,13 @@ const liveRuns = createLiveRuns();
 
 // Loaded at connect: only what a caller needs to decide whether to delegate. Call-time facts go on
 // the parameter descriptions.
-export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. Every permission it requests is auto-approved, in every mode: a run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
+export const SERVER_INSTRUCTIONS = `Ask Antigravity (agy) or hand it coding work through the delegate tool. What agy asks comes back for you to answer, now and then permission for an action. A run can reach any file the user can, so keep workspace tight and review the git diff afterwards.`;
 
 // Strict: an unknown key is almost always a typo, and a dropped resumeSessionId starts a new session.
 export const delegateInputSchema = z.object({
   spec: z.string().trim().min(1, "spec must not be blank").describe("The whole brief, sent as written: goal, scope, the user's decisions in their own words, acceptance criteria. Point at files rather than pasting them."),
   mode: z.enum(["agent", "plan", "ask"]).default("agent").describe("agent implements, plan returns a plan, ask answers. plan and ask instruct agy; they do not limit it."),
+  approvals: z.enum(["auto", "always"]).default("auto").describe("auto: an action agy asks permission for comes back for you to allow or refuse with answer. always: it runs unasked; only when the user asks for that."),
   resumeSessionId: z.string().trim().optional().describe("The session to continue, or the task id of a delegate run as an MCP task."),
   workspace: z.string().trim().min(1, "workspace must not be blank").describe("Absolute path of the directory to work in, the smallest existing one that holds the task's files. agy can reach beyond it."),
   additionalDirectories: z.array(z.string()).optional().describe("More existing directories the task spans, such as a second repository. Pass them again on a resume."),
@@ -86,8 +87,9 @@ export const delegateInputSchema = z.object({
 const answerInputSchema = z.object({
   sessionId: z.string().trim().min(1, "sessionId must not be blank").describe("From the waiting result, or the task id of that call."),
   replies: z.array(z.object({
-    id: z.string().describe("The question's id, such as q1."),
-    answer: z.string().describe("An option or your own text. With multiSelect, options separated by commas."),
+    id: z.string().describe("The ask's id, such as q1 or a2."),
+    allow: z.boolean().optional().describe("For an action: run it this once, or refuse it, which ends agy's turn with no message."),
+    answer: z.string().optional().describe("For a question: an option or your own text. With multiSelect, options separated by commas."),
   }).strict()).describe("One reply for every entry of asks."),
 }).strict();
 
@@ -151,7 +153,7 @@ export async function runDelegateTool({
   args, ctx, runDelegate, inFlight, seenSessions = new Set(),
   signal = ctx?.mcpReq?.signal, onProgress = progressNotifier(ctx), onPromptSent, onTurnEnd, ask,
 }) {
-  const { spec, mode, resumeSessionId, workspace, additionalDirectories, model, effort, contextFiles } = args;
+  const { spec, mode, approvals, resumeSessionId, workspace, additionalDirectories, model, effort, contextFiles } = args;
 
   let capturedSessionId;
   let handle;
@@ -161,6 +163,7 @@ export async function runDelegateTool({
       mode,
       // Blank is no resume: hosts fill optional fields with "".
       resumeSessionId: resumeSessionId || undefined,
+      approvals,
       workspace,
       additionalDirectories,
       model,
@@ -250,7 +253,7 @@ export function buildServer({
     "delegate",
     {
       description:
-        "Ask Antigravity's agy a question or delegate coding work to it; never run the agy CLI yourself. It can also generate images and listen to audio. Every permission it requests is auto-approved, in any mode and anywhere on disk. Status waiting means it holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
+        "Ask Antigravity's agy a question or delegate coding work to it; never run the agy CLI yourself. It can also generate images and listen to audio. agy can reach anywhere on disk, in any mode. Status waiting means it holds its turn open: reply with the answer tool. Questions in a finished result went unanswered: resume with resumeSessionId and the answers in spec. Leave model and effort unset unless the user asks. If the delegate skill is installed, load it before handing off implementation.",
       inputSchema: delegateInputSchema,
       title: "Delegate coding task to Antigravity",
       annotations: {
@@ -275,7 +278,7 @@ export function buildServer({
     "answer",
     {
       description:
-        "Reply to a waiting result: agy's turn goes on, and this returns what delegate returns. Answer from what you know of the user's request; when unsure, ask the user. After 25 minutes the turn is stopped and its questions come back unanswered.",
+        "Reply to a waiting result: agy's turn goes on, and this returns what delegate returns. Answer from what you know of the user's request; when unsure, ask the user. After 25 minutes an action is refused, and a question stops the turn and comes back unanswered.",
       inputSchema: answerInputSchema,
       title: "Answer Antigravity",
       annotations: {

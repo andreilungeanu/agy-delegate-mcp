@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRequestRouter } from "../src/request-router.js";
+import { createRequestRouter, describeApproval } from "../src/request-router.js";
 
-function harness() {
+function harness(opts) {
   const responses = [];
   const router = createRequestRouter({
     respond: (id, result) => responses.push({ id, result }),
     respondError: (id, code, message) => responses.push({ id, error: { code, message } }),
+    ...opts,
   });
   return { router, responses };
 }
@@ -56,6 +57,36 @@ test("request_permission with only reject options answers cancelled, never selec
     ],
   });
   assert.deepEqual(responses[0], { id: 14, result: { outcome: { outcome: "cancelled" } } });
+});
+
+const ONCE = [{ optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "always", name: "Always", kind: "allow_always" }, { optionId: "deny", name: "Deny", kind: "reject_once" }];
+
+test("an answered request is allowed or refused once, never by a standing rule", async () => {
+  for (const [reply, optionId] of [[[{ id: "a1", allow: true }], "allow"], [[{ id: "a1", allow: false }], "deny"], [undefined, "deny"]]) {
+    const { router, responses } = harness({ ask: async () => reply });
+    await router("1", "session/request_permission", { toolCall: { title: "ls" }, options: ONCE });
+    assert.deepEqual(responses[0].result, { outcome: { outcome: "selected", optionId } });
+  }
+});
+
+test("a request with several ways to allow comes back as a question, whatever approvals says", async () => {
+  for (const [answer, outcome] of [["Green", { outcome: "selected", optionId: "g" }], ["Blue", { outcome: "cancelled" }]]) {
+    const asked = [];
+    const { router, responses } = harness({ approvals: "always", ask: async (asks) => { asked.push(...asks); return [{ id: "q1", answer }]; } });
+    await router("1", "session/request_permission", { toolCall: { title: "Which color?" }, options: [
+      { optionId: "r", name: "Red", kind: "allow_once" }, { optionId: "g", name: "Green", kind: "allow_once" }, { optionId: "skip", name: "Skip", kind: "reject_once" },
+    ] });
+    assert.deepEqual(asked, [{ question: "Which color?", options: ["Red", "Green"] }]);
+    assert.deepEqual(responses[0].result, { outcome });
+  }
+});
+
+test("an approval shows a long command's both ends and what else the call carries", () => {
+  const CommandLine = `echo start; ${"x".repeat(9000)}; rm -rf build`;
+  const { action, details } = describeApproval({ toolCall: { title: CommandLine, rawInput: { CommandLine, Cwd: "D:/repo", WaitMsBeforeAsync: 1, toolSummary: "Build" } } });
+  assert.match(action, /^echo start; x+ \[\.\.\.\] x+; rm -rf build$/);
+  assert.match(details, /^echo start; x+\n\[\.\.\. \d+ characters not shown \.\.\.\]\nx+; rm -rf build\nCwd: D:\/repo$/);
+  assert.deepEqual(describeApproval({ toolCall: { title: "ls", rawInput: { CommandLine: "ls", toolSummary: "List" } } }), { action: "ls" });
 });
 
 test("unknown method fails safe with -32601, never hangs", async () => {

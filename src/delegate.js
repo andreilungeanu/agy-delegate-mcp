@@ -84,7 +84,7 @@ function agyErrorReason(message) {
 /**
  * @param {{
  *   spec?: string, mode?: string, resumeSessionId?: string, workspace?: string, additionalDirectories?: string[],
- *   model?: string, effort?: string,
+ *   approvals?: import("./request-router.js").Approvals, model?: string, effort?: string,
  *   contextFiles?: string[], clientFactory?: (opts: any) => any,
  *   handshakeMs?: number, hardCapMs?: number,
  *   onSessionReady?: (sessionId: string, client: any) => void,
@@ -98,7 +98,7 @@ function agyErrorReason(message) {
  * }} [opts]
  */
 export async function runDelegate({
-  spec, mode = "agent", resumeSessionId, workspace, additionalDirectories,
+  spec, mode = "agent", approvals = "auto", resumeSessionId, workspace, additionalDirectories,
   model, effort, contextFiles, clientFactory,
   handshakeMs, hardCapMs,
   onSessionReady, onPromptSent, onTurnEnd, onProgress, progressThrottleMs = 2000,
@@ -134,12 +134,26 @@ export async function runDelegate({
 
   const make = clientFactory || ((opts) => new AcpClient(opts));
   let nobodyAnswered = false;
+  let asking = 0;
   const client = make({
     cwd: workspace,
     additionalDirectories: directories,
-    ask: ask && (async (questions, { turnOver }) => {
-      const answers = await ask(questions, { said: state.textBeforeQuestion(), turnOver });
-      if (answers) return answers;
+    approvals,
+    onAnswer: state.recordAnswer,
+    ask: ask && (async (asks, { turnOver }) => {
+      // The caller's time to answer is not agy's silence.
+      asking += 1;
+      limitWait();
+      let replies;
+      try {
+        replies = await ask(asks, { said: state.textBeforeQuestion(), turnOver });
+      } finally {
+        asking -= 1;
+        limitWait();
+      }
+      if (replies) return replies;
+      const questions = asks.filter((a) => "question" in a);
+      if (!questions.length) return undefined;
       state.unansweredQuestions.push(...questions);
       // agy reads no answer as "skipped" and works on without one (measured, agy 1.6.7), so the turn stops here.
       if (!turnOver.aborted) {
@@ -286,7 +300,7 @@ export async function runDelegate({
   const noAnswer = new Promise((resolve) => { giveUp = resolve; });
   const limitWait = () => {
     clearTimeout(waitLimit);
-    if (!promptOpen || !state.awaitedCalls().length) return;
+    if (!promptOpen || asking || !state.awaitedCalls().length) return;
     waitLimit = setTimeout(() => {
       backgroundWaited = backgroundWaitMs;
       backgroundWaitRanOut = waitCancelled = true;

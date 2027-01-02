@@ -1,5 +1,6 @@
 // A fake agy whose prompt is the script of what it does: "ask" sends a form and waits for its reply,
-// "hang" never ends the turn, "exit" ends the process 0.6 s later. The turn's answer is a JSON record of
+// "run" asks permission for a command and ends the turn there when refused, "hang" never ends the turn,
+// "exit" ends the process 0.6 s later. The turn's answer is a JSON record of
 // the replies. Frames as agy 1.6.7 sends them.
 import process from "node:process";
 import readline from "node:readline";
@@ -30,13 +31,29 @@ async function ask(n) {
   return true;
 }
 
+async function run(n) {
+  const toolCallId = `call_${n}`, CommandLine = `git push --force origin step-${n}`;
+  const toolCall = { toolCallId, title: CommandLine, name: "run_command", kind: "execute", status: "pending", rawInput: { CommandLine, WaitMsBeforeAsync: 5000, toolSummary: "Push" } };
+  say(`Before step ${n}.`);
+  update({ sessionUpdate: "tool_call", ...toolCall });
+  out({ id: 9000 + n, method: "session/request_permission", params: { sessionId: SID, toolCall, options: [
+    { optionId: "allow", name: "Allow", kind: "allow_once" }, { optionId: "deny", name: "Deny", kind: "reject_once" },
+  ] } });
+  const reply = await new Promise((resolve) => { waiting = resolve; });
+  waiting = undefined;
+  replies.push(reply);
+  const allowed = reply.outcome?.optionId === "allow";
+  update({ sessionUpdate: "tool_call_update", toolCallId, status: allowed ? "completed" : "failed" });
+  return allowed;
+}
+
 async function play(id, steps) {
   prompts += 1;
   for (const [i, step] of steps.entries()) {
     if (step === "hang") return;
     if (step === "exit") return void setTimeout(() => process.exit(1), 600);
     if (cancelled) break;
-    if (!await ask(i + 1)) return out({ id, result: { stopReason: "end_turn" } });
+    if (!await (step === "run" ? run : ask)(i + 1)) return out({ id, result: { stopReason: "end_turn" } });
   }
   say(JSON.stringify({ prompts, replies }));
   out({ id, result: { stopReason: cancelled ? "cancelled" : "end_turn" } });

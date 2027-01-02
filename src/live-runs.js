@@ -7,16 +7,16 @@ const GATHER_MS = 300;
 const WAIT_MS = 25 * 60 * 1000;
 const RETAIN_MS = 60 * 60 * 1000;
 
-/** @typedef {import("./question-form.js").Question} Ask */
-/** @typedef {{ id: string, answer: string }} Reply */
-// One request of the agent's, which can hold several questions. Resolves to an answer for each, or
+/** @typedef {import("./question-form.js").Question | import("./request-router.js").Approval} Ask */
+/** @typedef {{ id: string, answer?: string, allow?: boolean }} Reply */
+// One request of the agent's, which can hold several questions. Resolves to a reply for each ask, or
 // to nothing when none came: nobody replied in time, or the turn is over.
-/** @typedef {(asks: Ask[], context: { said?: string, turnOver?: AbortSignal }) => Promise<string[] | undefined>} AskCaller */
+/** @typedef {(asks: Ask[], context: { said?: string, turnOver?: AbortSignal }) => Promise<Reply[] | undefined>} AskCaller */
 /** @typedef {{ signal?: AbortSignal, onProgress: (message: string) => void, onPromptSent?: (...sent: any[]) => void, onTurnEnd?: () => void }} Call */
 /**
  * @typedef {{
  *   ac: AbortController, call?: Call, end?: (result: any) => void, sent?: any[], result?: any, expired: boolean,
- *   open: Set<{ asks: Map<string, Ask>, said?: string, shown: boolean, resolve: (answers?: string[]) => void }>,
+ *   open: Set<{ asks: Map<string, Ask>, said?: string, shown: boolean, resolve: (replies?: Reply[]) => void }>,
  *   handedBack: Set<string>,
  *   gathering?: NodeJS.Timeout, waiting?: NodeJS.Timeout,
  * }} Run
@@ -33,8 +33,8 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
   const left = new Set();
   /** @param {string | undefined} sessionId */
   const leftOn = (sessionId) => [...left].filter((run) => run.sent?.[0] === sessionId);
-  /** @param {Run} run @param {any} request @param {string[]} [answers] */
-  const close = (run, request, answers) => { if (run.open.delete(request)) request.resolve(answers); };
+  /** @param {Run} run @param {any} request @param {Reply[]} [replies] */
+  const close = (run, request, replies) => { if (run.open.delete(request)) request.resolve(replies); };
 
   // False once its asks have closed, which is before the stopped turn has its result.
   /** @param {Run} run */
@@ -109,8 +109,8 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
         onTurnEnd: () => run.call?.onTurnEnd?.(),
         ask: (asks, { said, turnOver }) => new Promise((resolve) => {
           if (run.expired || turnOver?.aborted) return resolve(undefined);
-          // Counted on, and by a new server from elsewhere, so a late reply cannot land on another turn's question.
-          const ids = asks.map(() => `q${++askCount}`);
+          // Counted on, and by a new server from elsewhere, so a late reply cannot land on another turn's question or action.
+          const ids = asks.map((ask) => `${"question" in ask ? "q" : "a"}${++askCount}`);
           const request = { asks: new Map(asks.map((ask, i) => [ids[i], ask])), said, shown: false, resolve };
           run.open.add(request);
           turnOver?.addEventListener("abort", () => close(run, request), { once: true });
@@ -152,11 +152,17 @@ export function createLiveRuns({ waitMs = WAIT_MS, gatherMs = GATHER_MS, askCoun
       if (shown.length) {
         const byId = new Map(replies.map((reply) => [reply.id, reply]));
         const asks = new Map(shown.flatMap((request) => [...request.asks]));
-        const wrong = [...asks.keys()].filter((id) => !byId.get(id)?.answer.trim()).map((id) => `${id} needs answer`);
+        const wrong = [...asks].flatMap(([id, ask]) => {
+          const reply = byId.get(id);
+          if ("question" in ask) return reply?.answer?.trim() ? [] : [`${id} needs answer`];
+          if (typeof reply?.allow !== "boolean") return [`${id} needs allow`];
+          // agy gets no text with an approval; dropped unsaid, a condition would be lost.
+          return reply.answer?.trim() ? [`${id} takes no answer`] : [];
+        });
         for (const id of byId.keys()) if (!asks.has(id)) wrong.push(`${id} is not open`);
         if (byId.size !== replies.length) wrong.push("an id has more than one reply");
         if (wrong.length) throw makeError("invalid-replies", `${wrong.join("; ")}. Nothing was sent to agy; reply again.`);
-        for (const request of shown) close(run, request, [...request.asks.keys()].map((id) => /** @type {Reply} */ (byId.get(id)).answer));
+        for (const request of shown) close(run, request, [...request.asks.keys()].map((id) => /** @type {Reply} */ (byId.get(id))));
       }
       return follow(run, call);
     },

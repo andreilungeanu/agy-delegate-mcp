@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { AcpClient, stampSettlement } from "../src/acp-client.js";
 import { isChildAlive } from "../src/proc.js";
+import { makeTurnState } from "../src/turn-state.js";
 import {
   strictOutput, runDelegate, stubClient, thinkingFactory, fakeFactory, tappedFactory, startupRaceFactory,
   rpcError, replayFactory, msgChunk, toolCall, toolUpdate, replayResult, runCommand, promptTextFactory,
@@ -974,6 +975,38 @@ test("a subagent's command that ended is not waited for when an update for it co
   clearTimeout(finish);
   assert.equal(out.result, "Built.");
   assert.equal(out.protocolWarnings, undefined);
+});
+
+test("the wait's limit does not count while a subagent's command waits for permission", async () => {
+  const id = "70415d0d-2cdf-4b6c-b454-3b45d75c086c:f2a1";
+  let finish;
+  const out = await runDelegate({
+    spec: "push it", workspace: process.cwd(), hardCapMs: 5000, backgroundWaitMs: 200,
+    ask: () => new Promise((resolve) => setTimeout(resolve, 500, [{ id: "a1", allow: true }])),
+    clientFactory: ({ ask }) => {
+      const client = heldPromptFactory([[0, runCommand(id, "git push")], [0, msgChunk("Waiting.", "step-3")], [0, stepEnds],
+        [520, runCommand(id, "git push", "completed", 0)], [530, msgChunk("Pushed.", "step-5")], [530, stepEnds]])();
+      const prompt = client.prompt;
+      client.prompt = () => {
+        setTimeout(() => ask([{ action: "git push" }], { turnOver: new AbortController().signal }), 20);
+        return Promise.race([prompt(), new Promise((resolve) => { finish = setTimeout(resolve, 560, { stopReason: "end_turn" }); })]);
+      };
+      return client;
+    },
+  });
+  clearTimeout(finish);
+  assert.match(out.result, /Pushed\.$/);
+  assert.equal(out.protocolWarnings, undefined);
+});
+
+test("the time a command waits for permission does not make it a background one", async () => {
+  const state = makeTurnState();
+  const rawInput = { CommandLine: "git push", WaitMsBeforeAsync: 50 };
+  state.recordToolCall({ sessionUpdate: "tool_call", toolCallId: "c1", kind: "execute", status: "pending", rawInput });
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  state.recordAnswer({ action: "git push" }, "allow", "c1");
+  state.recordToolCall({ sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", rawInput });
+  assert.equal(state.severalMessages, false);
 });
 
 test("the wait's limit does not count while agy works, and starts again with each frame", async () => {

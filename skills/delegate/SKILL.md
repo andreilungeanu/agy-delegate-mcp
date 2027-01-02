@@ -39,6 +39,7 @@ and any assumption it made.
    rewritten brief.
 3. A resume that comes back without `resumed` had no prior context: send the full brief on the
    returned `sessionId`.
-4. Report what changed, which criteria pass, and `effectiveModel` when the result names one.
+4. Report what changed, which criteria pass, the `approvedActions`, and `effectiveModel` when the
+   result names one.
 
 Every other field and failure `reason` is explained in [reference.md](reference.md).
