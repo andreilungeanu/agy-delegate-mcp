@@ -62,6 +62,12 @@ test("runDoctor reports agent.version null when the command fails", async () => 
   assert.equal(out.agent.version, null);
 });
 
+test("runDoctor says so when --version prints nothing", async () => {
+  const command = fileURLToPath(new URL("./fixtures/version-silent.js", import.meta.url));
+  const out = await runDoctor({ spawnSpec: { command, args: ["acp"], options: { shell: false } } });
+  assert.deepEqual(out.warnings, ["agy did not answer --version: version probe printed nothing"]);
+});
+
 // Through a shell the probe's spawn succeeds even for a missing launcher, so found read true.
 test("runDoctor reports found false for a missing launcher run through a shell", async () => {
   const out = await runDoctor({

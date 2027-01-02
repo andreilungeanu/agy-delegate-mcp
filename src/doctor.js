@@ -74,9 +74,10 @@ export function probeAgentVersion(spawnSpec, timeoutMs = VERSION_PROBE_TIMEOUT_M
     child.stderr.on("error", () => {});
     child.on("error", () => finish({ found: false, version: null }));
     child.on("close", (code) => {
-      if (code === 0) return finish({ found: true, version: stdout.trim() || null });
+      const version = stdout.trim();
+      if (code === 0 && version) return finish({ found: true, version });
       const why = stderr.replace(/\s+/g, " ").trim().slice(0, 400);
-      finish({ found: true, version: null, error: `version probe exited ${code}${why ? `: ${why}` : ""}` });
+      finish({ found: true, version: null, error: `version probe ${code === 0 ? "printed nothing" : `exited ${code}`}${why ? `: ${why}` : ""}` });
     });
     // It spawned, so it is installed; it did not answer.
     const timer = setTimeout(() => {
